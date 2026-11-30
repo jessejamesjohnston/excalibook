@@ -1,0 +1,124 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Excalibook's manifest: the version (one place; build.sh hands the name to the page), the three
+     permissions the update check needs and no others (tools/apk_check.py fails on any other), and
+     one resizable window that takes the files Excalidraw makes. aapt2 links it against API 31, so no attribute here may be newer than 31;
+     anything newer is set in code. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.merrimentlabs.excalibook"
+    android:versionCode="3"
+    android:versionName="0.2.0">
+
+  <uses-sdk android:minSdkVersion="37" android:targetSdkVersion="37" />
+  <!-- Only for the update check (Settings, About): INTERNET for its one request to GitHub, which
+       the shell makes (UpdateCheck); the drawing page's web view blocks network loads. The other
+       two serve the weekly check, which is off until the person turns it on: its one notification
+       per version, and its job surviving a restart. -->
+  <uses-permission android:name="android.permission.INTERNET" />
+  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+  <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+  <!-- Links open in the default browser: the shell asks which app opens a plain https link
+       (EditorActivity.openOutside), which Android answers only for apps listed here. -->
+  <queries>
+    <intent>
+      <action android:name="android.intent.action.VIEW" />
+      <category android:name="android.intent.category.BROWSABLE" />
+      <data android:scheme="https" />
+    </intent>
+  </queries>
+
+  <!-- Backups off: the README promises the drawing stays on the device. The heap is large because
+       a drawing with many images is held in memory whole. -->
+  <application
+      android:label="@string/app_name"
+      android:icon="@mipmap/ic_launcher"
+      android:roundIcon="@mipmap/ic_launcher"
+      android:theme="@style/Theme.Excalibook"
+      android:allowBackup="false"
+      android:fullBackupContent="false"
+      android:largeHeap="true"
+      android:supportsRtl="true">
+
+    <!-- singleTask: a file opened while Excalibook runs goes to the running window
+         (onNewIntent), never a second one.
+         configChanges: every change spec section 1.8 names is handled in place, so the page never
+         reloads: the window's size and shape (screenSize, smallestScreenSize, screenLayout,
+         orientation), another display (density), a keyboard coming or going (keyboard,
+         keyboardHidden, navigation), light and dark (uiMode), display and font size (density,
+         fontScale, fontWeightAdjustment), and language and text direction (locale,
+         layoutDirection). -->
+    <activity
+        android:name=".EditorActivity"
+        android:exported="true"
+        android:launchMode="singleTask"
+        android:resizeableActivity="true"
+        android:windowSoftInputMode="adjustResize"
+        android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|density|keyboard|keyboardHidden|navigation|uiMode|fontScale|fontWeightAdjustment|locale|layoutDirection">
+
+      <!-- The default size opens comfortably on a 13-inch Googlebook (about 1280 by 800 dp) with
+           room around it; the minimum is the spec's. -->
+      <layout
+          android:defaultWidth="1040dp"
+          android:defaultHeight="700dp"
+          android:minWidth="560dp"
+          android:minHeight="420dp" />
+
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+
+      <!-- Open with, by name. Files hands Excalidraw's files over as application/octet-stream, so
+           only the name's ending can claim them: any type, but only these endings (API 31's
+           pathSuffix). "Always" then applies to these endings only. -->
+      <intent-filter>
+        <action android:name="android.intent.action.VIEW" />
+        <action android:name="android.intent.action.EDIT" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <category android:name="android.intent.category.BROWSABLE" />
+        <data android:scheme="content" />
+        <data android:host="*" />
+        <data android:mimeType="*/*" />
+        <data android:pathSuffix=".excalidraw" />
+        <data android:pathSuffix=".excalidrawlib" />
+        <data android:pathSuffix=".excalidraw.png" />
+        <data android:pathSuffix=".excalidraw.svg" />
+      </intent-filter>
+
+      <!-- Open with, by type, for providers that know Excalidraw's own types. -->
+      <intent-filter>
+        <action android:name="android.intent.action.VIEW" />
+        <action android:name="android.intent.action.EDIT" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <category android:name="android.intent.category.BROWSABLE" />
+        <data android:scheme="content" />
+        <data android:mimeType="application/vnd.excalidraw+json" />
+        <data android:mimeType="application/vnd.excalidrawlib+json" />
+      </intent-filter>
+
+      <!-- Share: images and Excalidraw's types, one or many. -->
+      <intent-filter>
+        <action android:name="android.intent.action.SEND" />
+        <action android:name="android.intent.action.SEND_MULTIPLE" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <data android:mimeType="image/*" />
+        <data android:mimeType="application/vnd.excalidraw+json" />
+        <data android:mimeType="application/vnd.excalidrawlib+json" />
+      </intent-filter>
+    </activity>
+
+    <!-- The weekly update check, scheduled only while it is switched on (Updates.java). -->
+    <service
+        android:name=".UpdateJob"
+        android:permission="android.permission.BIND_JOB_SERVICE"
+        android:exported="false" />
+
+    <!-- After an update of the app, puts the weekly schedule back in line with the switch. -->
+    <receiver
+        android:name=".UpdateReschedule"
+        android:exported="false">
+      <intent-filter>
+        <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+      </intent-filter>
+    </receiver>
+  </application>
+</manifest>

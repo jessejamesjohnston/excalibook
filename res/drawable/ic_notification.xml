@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The update notification's small icon (app-standard rule 28): one color, Android tints it. The
+     launcher icon's two shapes, a circle and a square, drawn as strokes at notification size. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+  <path android:strokeColor="#FFFFFFFF" android:strokeWidth="2" android:strokeLineCap="round"
+      android:pathData="M3,10 C3,6.1 6.1,3 10,3 C13.9,3 17,6.1 17,10" />
+  <path android:strokeColor="#FFFFFFFF" android:strokeWidth="2" android:strokeLineCap="round"
+      android:pathData="M3,10 C3,12.5 4.3,14.7 6.3,16" />
+  <path android:strokeColor="#FFFFFFFF" android:strokeWidth="2" android:strokeLineJoin="round"
+      android:pathData="M11,11 L21,11 L21,21 L11,21 Z" />
+</vector>

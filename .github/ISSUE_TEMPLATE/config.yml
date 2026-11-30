@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security problem
+    url: https://github.com/jessejamesjohnston/excalibook/security/advisories/new
+    about: Please report security problems privately.
+  - name: A problem with the drawing editor itself
+    url: https://github.com/excalidraw/excalidraw/issues
+    about: Tools, shortcuts and how shapes draw are Excalidraw's.

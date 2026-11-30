@@ -1,0 +1,29 @@
+name: Bug report
+description: Something in Excalibook does not work as it should.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Excalibook version
+      description: The menu, About shows it.
+      placeholder: "0.2.0"
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Googlebook and Android version
+      placeholder: "A Googlebook, Android 17"
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else
+      description: The exact message Excalibook showed helps most. The detail behind it is in the device's log (`adb logcat -d -s Excalibook`; CONTRIBUTING.md has the steps). Read it before you paste it. Please don't attach a drawing you wouldn't want public.

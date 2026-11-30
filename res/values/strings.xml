@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Every line here is checked by the string-style test (web/test/strings.test.ts). -->
+<resources>
+  <string name="app_name">Excalibook</string>
+  <string name="file_read_failed">Couldn\'t read the file. Try opening it again.</string>
+  <string name="link_refused">This link can\'t be opened</string>
+  <string name="link_no_handler">Couldn\'t open the link. No app on this device opens it.</string>
+  <string name="too_large">Couldn\'t open %1$s. Excalibook opens files up to 100 MB.</string>
+  <string name="file_error">Couldn\'t finish reading or saving a file. Try again.</string>
+  <string name="picked_after_restart_open">Excalibook restarted while the Open dialog was up. Open the file again.</string>
+  <string name="picked_after_restart_save">Excalibook restarted while the Save dialog was up. Save the drawing again.</string>
+  <string name="picked_after_reload_open">Excalibook reloaded the drawing while the Open dialog was up. Open the file again.</string>
+  <string name="picked_after_reload_save">Excalibook reloaded the drawing while the Save dialog was up. Save the drawing again.</string>
+  <string name="page_reloaded">Excalibook reloaded the drawing</string>
+  <!-- The system's keyboard shortcuts sheet (Meta+/): the page handles the keys themselves. -->
+  <string name="shortcuts_group">Excalibook</string>
+  <string name="shortcut_open">Open</string>
+  <string name="shortcut_save">Save</string>
+  <string name="shortcut_save_as">Save as</string>
+  <string name="shortcut_settings">Settings</string>
+  <!-- The buttons of the page's confirm dialog (NativeDialogs.confirm): verbs, since it is a choice. -->
+  <string name="dialog_continue">Continue</string>
+  <string name="dialog_cancel">Cancel</string>
+  <!-- The weekly update check's notification (Updates.java), one per version. -->
+  <string name="update_notification_channel">App updates</string>
+  <string name="update_notification_title">Excalibook %1$s is available</string>
+  <string name="update_notification_text">Opens the release page on GitHub</string>
+</resources>

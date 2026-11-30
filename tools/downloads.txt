@@ -1,0 +1,18 @@
+# Everything ./build.sh fetch downloads, each at an exact version and checked against the
+# SHA-256 here before it is used. A file that doesn't match is deleted and the fetch stops.
+# Where the publisher also lists a checksum (the Android repository's SHA-1, Google Maven's and
+# Maven Central's .sha1 files, Node's SHASUMS256.txt), the pin was checked against it.
+# The annotation jar and the Kotlin standard library are read by javac only (AndroidX WebKit's
+# class files name the annotations, which are written in Kotlin); neither goes into the APK.
+# Python packages are pinned the same way in tools/requirements.txt.
+#
+# key                  sha256                                                            url
+platform-31            1d69fe1d7f9788d82ff3a374faf4f6ccc9d1d372aa84a86b5bcfb517523b0b3f  https://dl.google.com/android/repository/platform-31_r01.zip
+platform-37            17af98ec1427a1fed9ea278184aba71e53b87eca103655602f9fc64ef11ea4d3  https://dl.google.com/android/repository/platform-37.2_r02.zip
+d8                     3c1552b6d781d2573377450390567ff52f85c5ee3ca45cae9ddfa14a16b17ded  https://dl.google.com/android/maven2/com/android/tools/r8/9.5.24/r8-9.5.24.jar
+webkit                 f15a0bd7d51f4bb8dffdd3a2cf5829f9a7de9ad4ba2682fa85d619032050581f  https://dl.google.com/android/maven2/androidx/webkit/webkit/1.18.0/webkit-1.18.0.aar
+annotation             9aab326d9492800991854360ac248f493ce7f7c3183519309b78ace9e240f6f6  https://dl.google.com/android/maven2/androidx/annotation/annotation-jvm/1.8.1/annotation-jvm-1.8.1.jar
+kotlin-stdlib          1bcc74e8ce84e2c25eaafde10f1248349cce3062b6e36978cbeec610db1e930a  https://repo1.maven.org/maven2/org/jetbrains/kotlin/kotlin-stdlib/2.1.20/kotlin-stdlib-2.1.20.jar
+node-x86_64            4f2b175a6d53a5c617a80dba2676238a0688cef28c6da4eba35c7d844e66fcfb  https://nodejs.org/dist/v24.22.3/node-v24.22.3-linux-x64.tar.xz
+node-aarch64           6e51a2ada00f0011cc266f65d98922b403d7ad88f809ca2aa615a5fe1ce6e86c  https://nodejs.org/dist/v24.22.3/node-v24.22.3-linux-arm64.tar.xz
+liberation             7191c669bf38899f73a2094ed00f7b800553364f90e2637010a69c0e268f25d0  https://github.com/liberationfonts/liberation-fonts/files/7261482/liberation-fonts-ttf-2.1.5.tar.gz

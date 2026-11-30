@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The window before the page draws. DayNight follows the system's light or dark setting, so
+     the page's prefers-color-scheme matches it. The window starts in the canvas's own color for
+     the system theme (colors.xml, values-night/colors.xml); EditorActivity then switches to the
+     color the page last reported, and keeps the bars transparent so that color shows behind
+     them. -->
+<resources>
+  <style name="Theme.Excalibook" parent="android:Theme.DeviceDefault.DayNight">
+    <item name="android:windowActionBar">false</item>
+    <item name="android:windowNoTitle">true</item>
+    <item name="android:windowBackground">@color/system_canvas</item>
+    <item name="android:colorBackground">@color/system_canvas</item>
+    <item name="android:windowSplashScreenBackground">@color/system_canvas</item>
+    <item name="android:windowSplashScreenIconBackgroundColor">@color/icon_background</item>
+  </style>
+  <!-- The splash screen Android draws before any app code runs, in the canvas's last color: the
+       shell picks one of these for the next launch (WindowTint), so a dark canvas never opens
+       with a white flash. -->
+  <style name="Theme.Excalibook.LightCanvas">
+    <item name="android:windowBackground">@color/canvas_light</item>
+    <item name="android:windowSplashScreenBackground">@color/canvas_light</item>
+  </style>
+  <style name="Theme.Excalibook.DarkCanvas">
+    <item name="android:windowBackground">@color/canvas_dark</item>
+    <item name="android:windowSplashScreenBackground">@color/canvas_dark</item>
+  </style>
+</resources>

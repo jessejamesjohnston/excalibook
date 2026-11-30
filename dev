@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# The developer's helper for a device or emulator, over adb. Most commands need the debug build
+# (./build.sh debug), which has the test hooks.
+#
+#   ./dev install [APK]        installs build/Excalibook-debug.apk (or APK) for the current user
+#   ./dev start | stop         opens Excalibook, or force-stops it
+#   ./dev log                  follows Excalibook's log lines
+#   ./dev hook COMMAND [ARGS]  sends a test hook: web-debugging [on|off], open-test-file NAME FILE,
+#                              break-next-read, reload-page, crash-renderer, report-state,
+#                              report-bounds
+#   ./dev eval "JS"            evaluates JavaScript in the page over DevTools
+#   ./dev shot FILE.png        a screenshot of the device's screen
+#   ./dev smoke [CHECK...]     the end-to-end checks (tools/e2e.py)
+#   ./dev live-resize on|off   Android's live window resizing for Excalibook (a compat override)
+#
+# ADB_SERIAL (or ANDROID_SERIAL) picks the device when more than one is attached.
+set -euo pipefail
+cd "$(dirname "$(readlink -f "$0")")"
+PKG=com.merrimentlabs.excalibook
+[[ -n ${ADB_SERIAL:-} ]] && export ANDROID_SERIAL=$ADB_SERIAL
+
+user() { adb shell am get-current-user | tr -d '\r'; }
+
+hook() {
+  local command=$1
+  shift
+  local extras=(--es command "$command")
+  case $command in
+    web-debugging) extras+=(--ez on "$([[ ${1:-on} == off ]] && echo false || echo true)") ;;
+    open-test-file)
+      [[ $# == 2 && -f $2 ]] || { echo "usage: ./dev hook open-test-file NAME FILE" >&2; exit 2; }
+      extras+=(--es name "$1" --es content "$(base64 -w0 "$2")") ;;
+  esac
+  adb shell am broadcast -a $PKG.TEST_HOOK -p $PKG "${extras[@]}" >/dev/null
+  # am broadcast reports success even when Android skips the broadcast; the app's log is the proof.
+  sleep 1
+  adb logcat -d -s Excalibook | grep -q "test hook received" || { echo "the app didn't log the hook" >&2; exit 1; }
+}
+
+case ${1:-} in
+  install) adb install --user "$(user)" -r "${2:-build/Excalibook-debug.apk}" ;;
+  start) adb shell am start -n $PKG/.EditorActivity >/dev/null ;;
+  stop) adb shell am force-stop $PKG ;;
+  log) adb logcat -s Excalibook ;;
+  hook) shift; adb logcat -c; hook "$@" ;;
+  eval) python3 tools/devtools.py eval "$2" ;;
+  shot) adb exec-out screencap -p > "$2" ;;
+  smoke) shift; python3 tools/e2e.py "$@" ;;
+  live-resize)
+    case ${2:-} in
+      on) adb shell am compat enable ENABLE_FLUID_RESIZING $PKG ;;
+      off) adb shell am compat disable ENABLE_FLUID_RESIZING $PKG ;;
+      *) echo "usage: ./dev live-resize on|off" >&2; exit 2 ;;
+    esac ;;
+  *) sed -n '3,17p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+esac

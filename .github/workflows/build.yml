@@ -1,0 +1,39 @@
+# Builds Excalibook from a clean checkout on Debian, the way the README says
+# a stranger can: the Debian packages, ./build.sh fetch, then the tests and
+# both builds. The build itself enforces the gates (tests, warnings, the
+# license gate, offline, no test hooks in release).
+name: build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    container: debian:trixie
+    timeout-minutes: 45
+    steps:
+      - name: Debian packages (the README's list)
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends aapt zipalign apksigner default-jdk-headless \
+            python3 python3-venv curl git ca-certificates xz-utils
+      - uses: actions/checkout@v5
+      - name: Toolchain
+        run: ./build.sh fetch
+      - name: Tests
+        run: ./build.sh test
+      - name: Release build (test key)
+        run: ./build.sh
+      - name: Debug build
+        run: ./build.sh debug
+      - uses: actions/upload-artifact@v5
+        with:
+          name: excalibook-test-key-builds
+          path: build/*.apk
+          retention-days: 7

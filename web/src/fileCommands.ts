@@ -1,0 +1,228 @@
+// SPDX-License-Identifier: MIT
+// Every way a drawing reaches or leaves a file, in one place: files arriving (Open with, Share,
+// a drop), Open, Ctrl+S, Save as, and getting write access back after a restart. Which file the
+// drawing belongs to is drawingFile.ts's; this module only follows its rules, and is what the page
+// (useFileCommands.ts) and the model test (test/fileModel.test.ts) both drive.
+import type { ArrivingFile, DrawingFile, FileRecord } from "./drawingFile";
+import type { Incoming, OpenAnswer, Question, ResumeAnswer, SaveAnswer, SaveResult } from "./android";
+import { saveFailedMessage } from "./messages";
+import { baseName } from "./names";
+import { strings } from "./strings";
+import { mayHoldDrawing, sniffImageType } from "./sniff";
+
+/**
+ * What a file holds once read: a drawing, a library, or neither (a plain image or something else).
+ * fromImage: the loader took the drawing out of an image (an export with the scene embedded).
+ * removed: how many elements of embedded web content the loader turned into rectangles (embedded.ts).
+ */
+export type Loaded =
+  | { kind: "scene"; scene: unknown; fromImage: boolean; removed?: number }
+  | { kind: "library"; items: unknown; removed?: number }
+  | { kind: "none" };
+
+/** The canvas as the commands need it (Excalidraw's, or a stand-in in tests). */
+export interface Canvas {
+  /** The drawing's fingerprint (clean.ts) and whether it has nothing on it. */
+  fingerprint(): string;
+  empty(): boolean;
+  /** The ids of its shapes now (deleted ones left out), read live. */
+  shapes(): string[];
+  /** The drawing's name, and the drawing as a .excalidraw file. */
+  name(): string;
+  serialize(): Blob;
+  setName(name: string): void;
+  /** Reads a file: a drawing, a library or neither. Throws when it can't be read at all. */
+  load(file: Incoming): Promise<Loaded>;
+  /** Replaces the canvas with a drawing; the undo history starts again (an undo never crosses it). */
+  replace(scene: unknown, name: string): void;
+  addLibrary(items: unknown): Promise<void>;
+  insertImage(file: Incoming): Promise<void>;
+  toast(message: string): void;
+}
+
+/** The shell, as the commands need it (android.ts in the app). */
+export interface Shell {
+  requestOpen(id: string): Promise<OpenAnswer>;
+  requestSaveTarget(id: string, name: string): Promise<SaveAnswer>;
+  requestResume(id: string, uri: string): Promise<ResumeAnswer>;
+  saveBack(token: string, blob: Blob): Promise<SaveResult>;
+}
+
+/** Without the app (a browser): the browser's own dialogs, which never make a link. */
+export interface BrowserFiles {
+  pickToOpen(): Promise<Incoming | null>;
+  saveAs(): Promise<void>;
+}
+
+/** An arriving file as one Excalibook may read but never link: no token, no address. */
+const unlinked = (f: Incoming): Incoming => ({ name: f.name, mime: f.mime, blob: f.blob, token: "" });
+
+/** How many times a replacement asks again when the drawing changed while the question was up. */
+const ASK_AGAIN = 3;
+
+export function createFileCommands(deps: {
+  canvas: Canvas;
+  file: DrawingFile;
+  shell: Shell | null;
+  browser: BrowserFiles;
+  ask: (q: Question) => Promise<boolean>;
+}) {
+  const { canvas, file, shell, browser, ask } = deps;
+
+  /**
+   * Reads the canvas's shapes into the link's rules before work that finished later touches the
+   * link: a replacement Excalidraw hasn't reported yet counts now. (A key or a click always comes
+   * after Excalidraw's last report, so commands starting from one need no such read.)
+   */
+  const sync = () => file.sceneChanged(canvas.shapes());
+
+  /**
+   * The one way the page replaces the drawing: asks first when that would lose work (and asks
+   * again if the drawing changed while the question was up), drops the old drawing's link, and
+   * starts a new undo history (canvas.replace).
+   */
+  async function replaceWith(scene: unknown, arriving: Incoming): Promise<boolean> {
+    for (let tries = 0; ; tries++) {
+      if (!file.unsaved(canvas.fingerprint(), canvas.empty())) break;
+      if (tries === ASK_AGAIN) return false;
+      const askedAbout = canvas.fingerprint();
+      // "Reopen" only for the very file the drawing is linked to; any other file is "Open".
+      const same = file.isLinkedFile(arriving as ArrivingFile);
+      const question = same
+        ? { title: strings.reopenTitle(arriving.name), body: strings.reopenBody, yes: strings.reopen, no: strings.cancel }
+        : { title: strings.openTitle(arriving.name), body: strings.openBody, yes: strings.open, no: strings.cancel };
+      if (!(await ask(question))) return false;
+      if (canvas.fingerprint() === askedAbout) break; // the yes was for this very drawing
+    }
+    canvas.replace(scene, baseName(arriving.name));
+    file.opened(arriving, canvas.fingerprint(), canvas.shapes());
+    return true;
+  }
+
+  /**
+   * Files arriving, however they came (Open, Open with, Share, a drop, a paste): what the bytes
+   * are decides, never the name or the declared type. Drawings replace the canvas through
+   * replaceWith, libraries join the library, images go on the canvas. A pasted image goes on the
+   * canvas as an image even with a drawing inside, as Excalidraw's own Paste (its context menu)
+   * places it: pasting never swaps the drawing for one hidden in a picture.
+   */
+  async function receive(files: Incoming[], how: "open" | "paste" = "open") {
+    for (const arriving of files) {
+      try {
+        const imageType = await sniffImageType(arriving.blob);
+        // Readers get the type the bytes show: a PNG called photo.jpg is read as a PNG, and an image
+        // type the bytes don't bear out (in any case: IMAGE/SVG+XML too) is dropped.
+        const f = { ...arriving, mime: imageType || (/^image\//i.test(arriving.mime) ? "" : arriving.mime) };
+        if (imageType && (how === "paste" || !mayHoldDrawing(imageType))) {
+          await canvas.insertImage(f);
+          continue;
+        }
+        let loaded: Loaded;
+        try {
+          loaded = await canvas.load(f);
+        } catch (e) {
+          if (!imageType) throw e;
+          loaded = { kind: "none" };
+        }
+        if (loaded.kind === "library") {
+          await canvas.addLibrary(loaded.items);
+          if (loaded.removed) canvas.toast(strings.embedsRemoved);
+        }
+        // A drawing the loader took out of an image export opens unlinked: Ctrl+S would write the
+        // drawing's JSON over the image, so it asks where to save instead.
+        else if (loaded.kind === "scene") {
+          const replaced = await replaceWith(loaded.scene, loaded.fromImage ? unlinked(f) : f);
+          if (replaced && loaded.removed) canvas.toast(strings.embedsRemoved);
+        }
+        else if (imageType) await canvas.insertImage(f); // a PNG or SVG without a drawing in it
+        else throw new Error("not a drawing, library or image");
+      } catch (e) {
+        console.error("couldn't open a file", e);
+        canvas.toast(strings.cantOpen(arriving.name));
+      }
+    }
+  }
+
+  /** Open: the system's Open dialog; only the answer to this very pick is taken. */
+  async function open() {
+    if (!shell) {
+      const picked = await browser.pickToOpen();
+      if (picked) await receive([picked]);
+      return;
+    }
+    const id = file.beginPick();
+    const answer = await shell.requestOpen(id);
+    if (!file.takePick(id)) return; // a newer pick is waiting: this answer is stale
+    if (answer.outcome === "picked") await receive(answer.files);
+    else if (answer.outcome === "failed") canvas.toast(strings.openFailed);
+  }
+
+  /** Save as: the system's Save dialog, then the drawing written there; that file becomes its link. */
+  async function saveAs() {
+    if (!shell) return browser.saveAs();
+    const id = file.beginPick();
+    const answer = await shell.requestSaveTarget(id, `${canvas.name() || strings.untitled}.excalidraw`);
+    if (!file.takePick(id)) return;
+    if (answer.outcome !== "picked") {
+      if (answer.outcome === "failed") canvas.toast(strings.saveFailed);
+      return;
+    }
+    if (!answer.token || !answer.uri) {
+      canvas.toast(strings.saveFailed); // a file Excalibook may not write to: no write, no link
+      return;
+    }
+    // The drawing is taken before the write: what gets linked is what was written.
+    const generation = file.generation();
+    const fingerprint = canvas.fingerprint();
+    const bytes = canvas.serialize();
+    const result = await shell.saveBack(answer.token, bytes);
+    if (!result.ok) {
+      canvas.toast(strings.saveFailed);
+      return;
+    }
+    sync();
+    const target = { token: answer.token, uri: answer.uri, name: answer.name, place: answer.place };
+    // A canvas that became another drawing meanwhile isn't linked to the file the old one went to.
+    if (file.savedAs(target, fingerprint, generation)) canvas.setName(baseName(answer.name));
+    canvas.toast(savedMessage(answer.name, answer.place));
+  }
+
+  /** Ctrl+S: back to the drawing's own file without asking, or Save as when it has none. */
+  async function save() {
+    const target = file.saveTarget();
+    if (!shell || !target) return saveAs();
+    const generation = file.generation();
+    const fingerprint = canvas.fingerprint();
+    const result = await shell.saveBack(target.token, canvas.serialize());
+    sync();
+    if (result.ok) {
+      file.savedBack(fingerprint, generation);
+      canvas.toast(savedMessage(target.name, target.place));
+      return;
+    }
+    file.saveBackFailed(generation);
+    canvas.toast(saveFailedMessage({ name: target.name, damaged: result.damaged }));
+  }
+
+  /** After a restart: the record kept with the drawing, and write access to its file asked back. */
+  async function restore(record: FileRecord | null) {
+    const uri = file.restore(record);
+    if (!uri) return;
+    if (!shell) {
+      file.unlink();
+      return;
+    }
+    const id = file.beginResume();
+    const answer = await shell.requestResume(id, uri);
+    file.resumed(id, answer.token);
+  }
+
+  return { receive, open, save, saveAs, restore };
+}
+
+/** The toast after a save: the file's name and, when the system reports it, its folder. */
+export function savedMessage(name: string, place: string): string {
+  return strings.savedToIn(name, place);
+}
+
+export type FileCommands = ReturnType<typeof createFileCommands>;

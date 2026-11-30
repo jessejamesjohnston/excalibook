@@ -1,0 +1,500 @@
+/* SPDX-License-Identifier: MIT */
+html, body, #root {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+body {
+  font-family: system-ui, sans-serif;
+}
+.xb-logo {
+  font-family: Excalifont, Virgil, system-ui, sans-serif;
+  font-size: 2.6rem;
+  color: var(--color-primary, #6965db);
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+/* The app's own panels (Settings, the startup notice) render outside Excalidraw's container,
+   where its theme variables don't reach, so they carry their own tokens, light and dark
+   (xb-dark follows the canvas's theme). The numbers are the family's (app-standard consistency
+   checklist): Figtree, one accent, a 16px card, 56px rows, a 3px focus ring, and spacing from
+   the scale 0 1 2 3 4 6 8 10 12 16 20 24 32 40 48 56 64 72 96. */
+.xb-panel {
+  --xb-page: #f2f2f6;
+  --xb-card: #ffffff;
+  --xb-text: #1b1b1f;
+  --xb-muted: #55555f;
+  --xb-outline: #dcdce3;
+  --xb-hover: rgba(0, 0, 0, 0.05);
+  --xb-accent: #5753c9;
+  --xb-on-accent: #ffffff;
+  /* The bar's action and ring on its inverse (dark) surface. */
+  --xb-bar-accent: #c5c3ff;
+  font-family: Figtree, system-ui, sans-serif;
+  color: var(--xb-text);
+}
+.xb-panel.xb-dark {
+  --xb-page: #121214;
+  --xb-card: #222228;
+  --xb-text: #e6e6eb;
+  --xb-muted: #a9a9b4;
+  --xb-outline: #3b3b44;
+  --xb-hover: rgba(255, 255, 255, 0.08);
+  --xb-accent: #aaa7ff;
+  --xb-on-accent: #1b1b1f;
+  --xb-bar-accent: #5753c9;
+}
+
+/* Settings: a full page over the canvas, one centered column at most 720px wide with its side
+   padding (24px, 16px under 600px). */
+.xb-page {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  overflow-y: auto;
+  background: var(--xb-page);
+}
+.xb-column {
+  box-sizing: border-box;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 16px 24px 24px;
+}
+@media (max-width: 599px) {
+  .xb-column {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+}
+.xb-topbar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.xb-topbar h1 {
+  margin: 0;
+  font-size: 22px;
+  line-height: 28px;
+  font-weight: 600;
+}
+.xb-iconbutton {
+  width: 48px;
+  height: 48px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 24px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.xb-iconbutton:hover {
+  background: var(--xb-hover);
+}
+.xb-label {
+  margin: 0;
+  padding: 20px 4px 8px;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--xb-accent);
+}
+.xb-card {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-radius: 16px;
+  background: var(--xb-card);
+  overflow: hidden;
+}
+.xb-card--content {
+  padding: 16px;
+  margin-top: 8px;
+}
+.xb-card--first {
+  margin-top: 8px;
+}
+.xb-card > li + li {
+  position: relative;
+}
+/* Dividers: 1px in the outline color, inset 16px on both sides. */
+.xb-card > li + li::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 16px;
+  right: 16px;
+  border-top: 1px solid var(--xb-outline);
+}
+.xb-header,
+.xb-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 56px;
+  padding: 10px 16px;
+}
+.xb-header {
+  padding-top: 12px;
+  padding-bottom: 12px;
+}
+.xb-tile {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  flex: none;
+}
+.xb-row {
+  padding-right: 8px;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  text-decoration: none;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+.xb-row:hover {
+  background: var(--xb-hover);
+}
+.xb-rowtext {
+  flex: 1;
+  min-width: 0;
+}
+.xb-title {
+  display: block;
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 500;
+}
+.xb-supporting {
+  display: block;
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--xb-muted);
+}
+.xb-body {
+  margin: 0;
+  font-size: 16px;
+  line-height: 24px;
+}
+.xb-intro {
+  padding: 16px 4px 8px;
+}
+.xb-note {
+  margin: 0;
+  padding: 12px 4px 0;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--xb-muted);
+}
+.xb-copyright {
+  margin: 0;
+  padding: 12px 4px 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--xb-muted);
+}
+.xb-text {
+  margin: 8px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: 14px/20px ui-monospace, monospace;
+  user-select: text;
+}
+/* Icons: 24px leading, 20px open-in-new, 24px chevron. */
+.xb-icon,
+.xb-trailing {
+  display: inline-flex;
+  flex: none;
+  width: 24px;
+  height: 24px;
+}
+.xb-trailing--out {
+  width: 20px;
+  height: 20px;
+  margin: 2px;
+}
+.xb-icon svg,
+.xb-trailing svg {
+  width: 100%;
+  height: 100%;
+  fill: currentColor;
+}
+.xb-trailing {
+  color: var(--xb-muted);
+}
+
+/* The update row (rule 35): the row, a thin divider, and the switch, its end on the other rows'
+   trailing icons. The same arrangement at every width. */
+.xb-tworow {
+  display: flex;
+  align-items: center;
+  padding-right: 8px;
+}
+.xb-row--main {
+  flex: 1;
+  min-width: 0;
+  padding-right: 12px;
+}
+.xb-divider {
+  flex: none;
+  width: 1px;
+  height: 32px;
+  margin-right: 12px;
+  background: var(--xb-outline);
+}
+.xb-switch {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  border-radius: 24px;
+  background: transparent;
+  cursor: pointer;
+}
+.xb-switch::before {
+  content: "";
+  width: 52px;
+  height: 32px;
+  box-sizing: border-box;
+  border: 2px solid var(--xb-muted);
+  border-radius: 16px;
+  background: var(--xb-page);
+}
+.xb-switch__thumb {
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  border-radius: 8px;
+  background: var(--xb-muted);
+  transform: translateX(-10px);
+  transition: transform 0.15s;
+}
+.xb-switch {
+  position: relative;
+}
+.xb-switch[aria-checked="true"]::before {
+  border-color: var(--xb-accent);
+  background: var(--xb-accent);
+}
+.xb-switch[aria-checked="true"] .xb-switch__thumb {
+  width: 24px;
+  height: 24px;
+  border-radius: 12px;
+  background: var(--xb-on-accent);
+  transform: translateX(10px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .xb-switch__thumb {
+    transition: none;
+  }
+}
+/* The sentence before Android's notification question, under the row, with its action row. */
+.xb-ask {
+  padding: 0 16px 8px 56px;
+}
+.xb-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 8px;
+}
+/* Once notifications are off for good: a tonal note, never the error colors. */
+.xb-tonal {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 16px 12px;
+  padding: 4px 4px 4px 16px;
+  border-radius: 12px;
+  background: var(--xb-page);
+}
+.xb-tonal .xb-supporting {
+  flex: 1;
+}
+.xb-actions button,
+.xb-tonal button,
+.xb-bar__action {
+  min-height: 48px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 24px;
+  background: transparent;
+  color: var(--xb-accent);
+  font: inherit;
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.xb-actions .xb-primary {
+  background: var(--xb-accent);
+  color: var(--xb-on-accent);
+}
+/* The message bar: inverse colors, pinned to the window's bottom edge in the page's column. */
+.xb-barslot {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 16px;
+  box-sizing: border-box;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 0 24px;
+  pointer-events: none;
+}
+.xb-bar {
+  pointer-events: auto;
+}
+@media (max-width: 599px) {
+  .xb-barslot {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+}
+.xb-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 48px;
+  padding: 0 4px 0 16px;
+  border-radius: 12px;
+  background: var(--xb-text);
+  color: var(--xb-page);
+  --xb-accent: var(--xb-bar-accent);
+}
+.xb-bar__text {
+  flex: 1;
+  padding: 12px 0;
+  font-size: 14px;
+  line-height: 20px;
+}
+.xb-bar .xb-icon {
+  width: 24px;
+  height: 24px;
+}
+
+/* The startup notice: a dialog over a scrim, with the family's body and button sizes. */
+.xb-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.45);
+}
+.xb-notice {
+  width: min(480px, calc(100vw - 48px));
+  box-sizing: border-box;
+  padding: 24px;
+  border-radius: 16px;
+  background: var(--xb-card);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
+}
+.xb-notice h2 {
+  margin: 0 0 16px;
+  font-size: 22px;
+  line-height: 28px;
+  font-weight: 600;
+}
+.xb-notice p {
+  margin: 0 0 24px;
+  font-size: 16px;
+  line-height: 24px;
+}
+.xb-notice__buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.xb-notice__buttons button {
+  min-height: 48px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 24px;
+  background: transparent;
+  color: var(--xb-accent);
+  font: inherit;
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.xb-notice__buttons button:hover {
+  background: var(--xb-hover);
+}
+.xb-notice__buttons .xb-primary {
+  background: var(--xb-accent);
+  color: var(--xb-on-accent);
+}
+
+/* The focus ring on every control of the app's own: 3px in the accent, on the control's edge. */
+.xb-panel button:focus-visible,
+.xb-panel a:focus-visible {
+  outline: 3px solid var(--xb-accent);
+  outline-offset: -1px;
+}
+/* The gear sits in Excalidraw's UI, so its ring takes Excalidraw's accent for the canvas's theme. */
+.xb-gear:focus-visible {
+  outline: 3px solid var(--color-primary, #6965db);
+  outline-offset: -1px;
+}
+.xb-card .xb-row:focus-visible {
+  outline-offset: -3px;
+  border-radius: 16px;
+}
+
+/* The gear in Excalidraw's top-right corner, sized and colored like Excalidraw's Library button. */
+.xb-gear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--lg-button-size, 2.25rem);
+  height: var(--lg-button-size, 2.25rem);
+  padding: 0;
+  border: 0;
+  border-radius: var(--border-radius-lg, 0.5rem);
+  /* Excalidraw's Library button beside it: the same surface, edge and color. */
+  background: var(--color-surface-low, #ececf4);
+  box-shadow: 0 0 0 1px var(--color-surface-lowest, #fff);
+  color: var(--color-on-surface, #1b1b1f);
+  cursor: pointer;
+}
+.xb-gear .xb-icon {
+  width: 20px;
+  height: 20px;
+}
+.xb-gear:hover {
+  background: var(--button-hover-bg, var(--island-bg-color, #fff));
+}
+.xb-menuicon {
+  display: inline-flex;
+  width: 16px;
+  height: 16px;
+}
+.xb-menuicon svg {
+  width: 100%;
+  height: 100%;
+  fill: currentColor;
+}
+
+/* Excalidraw's help button: the "?" sits on the circle's center line, but its hook curls right of
+   it, so the glyph reads as set to the right. The hook and its dot move left 0.75 units of the
+   icon's 24 (about 0.6px at the button's 20px icon); the circle stays. */
+.help-icon svg g > path:last-child,
+.help-icon svg g > line {
+  transform: translateX(-0.75px);
+}

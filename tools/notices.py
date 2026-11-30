@@ -1,0 +1,258 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+"""The license gate: lists what the build actually bundles and fails on anything without a
+permissive license or without its license text.
+
+  notices.py --modules web/dist/.modules.json --node-modules web/node_modules --version 0.2.0 \
+      --webkit-aar-version 1.18.0 --fonts-dir build/assets/web/fonts --page-assets web/dist/assets \
+      --markdown THIRD_PARTY_NOTICES.md --json build/assets/web/licenses.json
+
+What counts as bundled: every npm package with a module in the page build (Vite writes the list,
+web/vite.config.ts), every font folder in the app's assets and every font file Vite emitted, and
+AndroidX WebKit, the one library in the dex. Each needs an allowed license (an SPDX expression
+whose every AND part, and at least one OR part, is allowed) and a license text: the package's own
+LICENSE file, else licenses/texts/. The outputs are THIRD_PARTY_NOTICES.md and the in-app notices
+(licenses.json, which Settings shows with Excalibook's own license first).
+"""
+import argparse
+import json
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+TEXTS = ROOT / "licenses" / "texts"
+ALLOWED = {"MIT", "MIT-0", "ISC", "BSD-2-Clause", "BSD-3-Clause", "Apache-2.0", "0BSD", "CC0-1.0", "Zlib",
+           "OFL-1.1", "Unlicense"}
+LICENSE_FILES = re.compile(r"^(licen[cs]e|copying)(-mit)?(\.(md|txt|markdown))?$", re.I)
+# Packages whose npm release carries no license file, and the file in licenses/texts/ that holds
+# their project's license (the repository they are published from).
+TEXT_FOR = {
+    "@excalidraw/excalidraw": "excalidraw--excalidraw.txt",
+    "fastdom": "fastdom.txt",
+    "react-remove-scroll-bar": "react-remove-scroll-bar.txt",
+}
+SCOPE_TEXT_FOR = {"@radix-ui": "radix-ui--primitives.txt"}  # one monorepo, one license
+MIT_TEMPLATE = """MIT License
+
+{copyright}
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and
+associated documentation files (the "Software"), to deal in the Software without restriction,
+including without limitation the rights to use, copy, modify, merge, publish, distribute,
+sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or
+substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT
+NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES
+OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+"""
+
+
+def allowed(expr):
+    """Whether an SPDX expression is permissive: OR needs one allowed side, AND needs both."""
+    tokens = re.findall(r"\(|\)|[A-Za-z0-9.+-]+", expr or "")
+    pos = 0
+
+    def parse_or():
+        nonlocal pos
+        ok = parse_and()
+        while pos < len(tokens) and tokens[pos].upper() == "OR":
+            pos += 1
+            ok = parse_and() or ok
+        return ok
+
+    def parse_and():
+        nonlocal pos
+        ok = parse_atom()
+        while pos < len(tokens) and tokens[pos].upper() == "AND":
+            pos += 1
+            ok = parse_atom() and ok
+        return ok
+
+    def parse_atom():
+        nonlocal pos
+        if pos >= len(tokens):
+            raise ValueError("expression ends early")
+        t = tokens[pos]
+        pos += 1
+        if t == "(":
+            ok = parse_or()
+            if pos >= len(tokens) or tokens[pos] != ")":
+                raise ValueError("unbalanced parentheses")
+            pos += 1
+            return ok
+        return t.removesuffix("+") in ALLOWED
+
+    try:
+        ok = parse_or()
+        return ok and pos == len(tokens)
+    except ValueError:
+        return False
+
+
+def self_test():
+    """The expression rules, on cases that have tripped license checks before."""
+    cases = {"MIT": True, "(MIT)": True, "(MPL-2.0 OR Apache-2.0)": True, "(MIT AND Zlib)": True,
+             "MIT AND GPL-2.0": False, "GPL-3.0 OR (MIT AND LGPL-2.1)": False, "LGPL-2.1 OR (MIT AND ISC)": True,
+             "GPL-2.0": False, "": False, "(MIT": False, "SEE LICENSE IN LICENSE": False, "MIT OR": False}
+    wrong = [c for c, want in cases.items() if allowed(c) != want]
+    if wrong:
+        sys.exit(f"notices.py: the license expression self-test failed on {wrong}")
+
+
+def package_dir(module_id, node_modules):
+    """The package folder holding a module, from the innermost node_modules in its path."""
+    path = module_id.lstrip("\0").split("?")[0]
+    marker = "/node_modules/"
+    at = path.rfind(marker)
+    if at < 0:
+        return None
+    rest = path[at + len(marker):].split("/")
+    name = "/".join(rest[:2]) if rest[0].startswith("@") else rest[0]
+    return Path(path[:at + len(marker)]) / name
+
+
+def license_text(pkg_dir, name):
+    for f in sorted(pkg_dir.iterdir()):
+        if f.is_file() and LICENSE_FILES.match(f.name):
+            return f.read_text(errors="replace")
+    file = TEXT_FOR.get(name) or SCOPE_TEXT_FOR.get(name.split("/")[0])
+    if file and (TEXTS / file).is_file():
+        return (TEXTS / file).read_text()
+    return None
+
+
+def libraries(modules_file, node_modules, problems):
+    ids = json.loads(Path(modules_file).read_text())
+    dirs = {d for d in (package_dir(i, node_modules) for i in ids) if d is not None}
+    found = {}
+    for d in sorted(dirs):
+        meta_file = d / "package.json"
+        if not meta_file.is_file():
+            problems.append(f"{d}: no package.json")
+            continue
+        meta = json.loads(meta_file.read_text())
+        name, version = meta.get("name", d.name), meta.get("version", "?")
+        lic = meta.get("license")
+        if isinstance(lic, dict):
+            lic = lic.get("type")
+        if not lic and isinstance(meta.get("licenses"), list):
+            lic = " OR ".join(x.get("type", "") for x in meta["licenses"])
+        text = license_text(d, name)
+        if not lic and text and re.match(r"\s*(The )?MIT License", text):
+            lic = "MIT"  # package.json names no license; the license file it ships is MIT's
+        if not allowed(lic or ""):
+            problems.append(f"{name} {version}: license {lic!r} isn't on the allowed list")
+            continue
+        if not text:
+            problems.append(f"{name} {version}: no license text (add one to licenses/texts/ and TEXT_FOR)")
+            continue
+        found[(name, version)] = (lic, text)
+    return found
+
+
+def fonts(fonts_dir, page_assets, problems):
+    inventory = {k: v for k, v in json.loads((ROOT / "licenses" / "fonts.json").read_text()).items()
+                 if not k.startswith("_")}
+    used = set()
+    for folder in sorted(p for p in Path(fonts_dir).iterdir() if p.is_dir()):
+        if folder.name not in inventory:
+            problems.append(f"font folder {folder.name} isn't in licenses/fonts.json")
+        used.add(folder.name)
+    # Fonts Vite emitted next to the scripts (Excalidraw's stylesheet names them): each file's name
+    # starts with a listed family.
+    for f in sorted(Path(page_assets).glob("*")):
+        if f.suffix.lower() not in (".woff", ".woff2", ".ttf", ".otf"):
+            continue
+        key = next((k for k, v in inventory.items() if f.name.startswith(v["family"].replace(" ", ""))
+                    or f.name.startswith(k)), None)
+        if key is None:
+            problems.append(f"bundled font {f.name} matches no family in licenses/fonts.json")
+        else:
+            used.add(key)
+    out = []
+    for key in sorted(used):
+        e = inventory.get(key)
+        if not e:
+            continue
+        if e["license"] not in ALLOWED:
+            problems.append(f"font {key}: license {e['license']} isn't allowed")
+            continue
+        if e.get("text"):
+            text = (TEXTS / e["text"]).read_text()
+        elif e["license"] == "OFL-1.1":
+            text = e["copyright"] + "\n\n" + (TEXTS / "OFL-1.1.txt").read_text()
+        elif e["license"] == "MIT":
+            text = MIT_TEMPLATE.format(copyright=e["copyright"])
+        else:
+            problems.append(f"font {key}: no license text")
+            continue
+        out.append((e, text))
+    return out
+
+
+def markdown(version, font_list, libs, webkit_version):
+    lines = ["# Third-party notices", "", "<!-- Written by tools/notices.py (build.sh runs it). Don't edit by hand. -->", "",
+             f"Excalibook {version} is Excalidraw's editor (@excalidraw/excalidraw) in an Android app. Excalibook's own "
+             "code is under the MIT License (LICENSE). Every part it contains keeps its own license, all of them "
+             "permissive (MIT, ISC, BSD, Apache 2.0, CC0, OFL for fonts), listed below with their copyright holders "
+             "and sources. The app shows the same list under Settings, Open-source notices.", ""]
+    lines += ["## Fonts", ""]
+    for e, _ in font_list:
+        note = f" ({e['note']})" if e.get("note") else ""
+        lines.append(f"- **{e['name']}**, {e['license']}, {e['source']}{note}")
+    lines += ["", "## Libraries", "", "| Package | Version | License |", "|---|---|---|"]
+    rows = sorted(list(libs.keys()) + [("androidx.webkit", webkit_version)], key=lambda k: (k[0].lower(), k[1]))
+    for name, ver in rows:
+        lic = "Apache-2.0" if name == "androidx.webkit" else libs[(name, ver)][0]
+        lines.append(f"| {name} | {ver} | {lic} |")
+    lines += ["", "The full license texts are in the app (Settings, Open-source notices), generated from the same list.", ""]
+    return "\n".join(lines)
+
+
+def notices(version, font_list, libs, webkit_version):
+    """The in-app Open-source notices (web/src/Settings.tsx reads licenses.json): Excalibook's own
+    entry first (its NOTICE, then its license), then every bundled part with its license text."""
+    own = {"name": "Excalibook", "version": version, "license": "MIT License",
+           "text": (ROOT / "NOTICE").read_text().strip() + "\n\n" + (ROOT / "LICENSE").read_text().strip()}
+    parts = [{"name": e["name"], "version": "", "license": e["license"], "text": t.strip()} for e, t in font_list]
+    parts.append({"name": "AndroidX WebKit", "version": webkit_version, "license": "Apache-2.0",
+                  "text": (TEXTS / "Apache-2.0.txt").read_text().strip()})
+    for (name, ver), (lic, text) in libs.items():
+        parts.append({"name": name, "version": ver, "license": lic, "text": text.strip()})
+    parts.sort(key=lambda p: (p["name"].lower(), p["version"]))
+    return json.dumps({"own": own, "parts": parts}, ensure_ascii=False, indent=1) + "\n"
+
+
+def main():
+    a = argparse.ArgumentParser()
+    a.add_argument("--modules", required=True)
+    a.add_argument("--node-modules", required=True)
+    a.add_argument("--version", required=True)
+    a.add_argument("--webkit-aar-version", required=True)
+    a.add_argument("--fonts-dir", required=True)
+    a.add_argument("--page-assets", required=True)
+    a.add_argument("--markdown", required=True)
+    a.add_argument("--json", required=True)
+    args = a.parse_args()
+    self_test()
+    if not (TEXTS / "Apache-2.0.txt").is_file():
+        sys.exit("notices.py: licenses/texts/Apache-2.0.txt (AndroidX WebKit's license) is missing")
+    problems = []
+    libs = libraries(args.modules, args.node_modules, problems)
+    font_list = fonts(args.fonts_dir, args.page_assets, problems)
+    if problems:
+        sys.exit("notices.py: the license gate failed:\n  " + "\n  ".join(problems))
+    Path(args.markdown).write_text(markdown(args.version, font_list, libs, args.webkit_aar_version))
+    Path(args.json).write_text(notices(args.version, font_list, libs, args.webkit_aar_version))
+    print(f"licenses: {len(libs)} npm packages, {len(font_list)} font families, AndroidX WebKit")
+
+
+if __name__ == "__main__":
+    main()
