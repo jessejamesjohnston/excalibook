@@ -280,10 +280,17 @@ describe("the drawing's file link", () => {
   // A long run gets time in proportion (each sequence takes a few milliseconds, more on a busy machine).
   const timeout = Math.max(600_000, count * 1_000);
   test(`${count} seeded random sequences (seed ${seed}) keep the invariant`, async () => {
-    const random = seeded(seed);
-    for (let i = 0; i < count; i++) {
-      const problem = await run(sequence(random, 24));
-      if (problem) expect.fail(`sequence ${i}: ${problem}`);
+    // The sequences provoke many refusals the page logs, each with its stack trace; the invariant
+    // is what this test asserts, so the log is kept quiet here and restored afterwards.
+    const quiet = (["log", "info", "warn", "error"] as const).map((k) => vi.spyOn(console, k).mockImplementation(() => {}));
+    try {
+      const random = seeded(seed);
+      for (let i = 0; i < count; i++) {
+        const problem = await run(sequence(random, 24));
+        if (problem) expect.fail(`sequence ${i}: ${problem}`);
+      }
+    } finally {
+      for (const spy of quiet) spy.mockRestore();
     }
   }, timeout);
 });

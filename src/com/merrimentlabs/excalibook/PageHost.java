@@ -114,9 +114,10 @@ final class PageHost {
   }
 
   /**
-   * Keeps the system font size from scaling the page's text: Excalidraw's toolbar and hints are
-   * fixed-size and overlap at 200% (the README states the exception). Called again after every
-   * configuration change, since the font size can change while the window stays.
+   * Keeps the system font size from scaling Excalidraw's text: its toolbar and hints are
+   * fixed-size and overlap at 200% (the README states the exception). The app's own text follows
+   * the font size instead through text.scale (EditorActivity.sendTextScale). Called again after
+   * every configuration change, since the font size can change while the window stays.
    */
   static void pinTextSize(WebSettings s) {
     s.setTextZoom(100);

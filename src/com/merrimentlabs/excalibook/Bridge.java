@@ -47,6 +47,8 @@ final class Bridge implements WebViewCompat.WebMessageListener {
 
     void notifyAsk(Page page);
 
+    void notifyNotNow(Page page);
+
     void notifySettings(Page page);
 
     void releaseOpen(Page page);
@@ -127,6 +129,9 @@ final class Bridge implements WebViewCompat.WebMessageListener {
         break;
       case Protocol.NOTIFY_ASK:
         handler.notifyAsk(page);
+        break;
+      case Protocol.NOTIFY_NOT_NOW:
+        handler.notifyNotNow(page);
         break;
       case Protocol.NOTIFY_SETTINGS:
         handler.notifySettings(page);

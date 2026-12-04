@@ -26,6 +26,19 @@ final class UpdateRulesTest {
     };
   }
 
+  public static void anOlderJobIsReplacedAndACurrentOneLeftAlone() {
+    long week = UpdateRules.INTERVAL_MS;
+    boolean old = UpdateRules.current(week, week, false); // 0.2.0: flex the whole week, no network
+    Check.that(!old, "0.2.0's job isn't current");
+    Check.equal(Step.SCHEDULE, UpdateRules.sync(true, old), "switch on with 0.2.0's job: scheduled again, replacing it");
+    Check.that(!UpdateRules.current(week, UpdateRules.FLEX_MS, false), "no network requirement: not current");
+    Check.that(!UpdateRules.current(week, week, true), "no last-day window: not current");
+    boolean now = UpdateRules.current(week, UpdateRules.FLEX_MS, true);
+    Check.that(now, "the weekly period, the one-day window and a network: current");
+    Check.equal(Step.KEEP, UpdateRules.sync(true, now), "a current job is left alone");
+    Check.equal(Step.CANCEL, UpdateRules.sync(false, old), "switch off: either kind is canceled");
+  }
+
   public static void withTheSwitchOffAWeeklyRunAsksNothing() {
     AtomicInteger calls = new AtomicInteger();
     Check.equal(null, UpdateRules.weekly(false, counting(calls, new Result(Outcome.AVAILABLE, "0.3.0", 200)), null, true), "nothing announced");
@@ -63,5 +76,99 @@ final class UpdateRulesTest {
     Check.equal(Notifications.ASK, UpdateRules.notifications(false, false, false, false), "never asked");
     Check.equal(Notifications.ASK, UpdateRules.notifications(false, false, true, true), "refused once: Android still asks");
     Check.equal(Notifications.OFF, UpdateRules.notifications(false, false, true, false), "refused for good");
+  }
+
+  public static void afterOneRefusalOrNotNowTheNoteCanStillAsk() {
+    // Continue, then Don't allow once: asked before, and Android still offers to ask.
+    Notifications refusedOnce = UpdateRules.notifications(false, false, true, true);
+    Check.equal(Notifications.ASK, refusedOnce, "one refusal: Allow notifications");
+    Check.that(!UpdateRules.askOwed(true, refusedOnce, true), "the sentence was answered, so the note speaks");
+    // Not now: never asked.
+    Notifications notNow = UpdateRules.notifications(false, false, false, false);
+    Check.equal(Notifications.ASK, notNow, "Not now: Allow notifications");
+    Check.that(!UpdateRules.askOwed(true, notNow, true), "Not now answered the sentence");
+  }
+
+  public static void aBlockedUpdatesChannelMeansNoRequestAndNothingRecorded() {
+    Check.that(UpdateRules.canNotify(true, true, false), "on, granted, channel open or not created yet");
+    Check.that(!UpdateRules.canNotify(true, true, true), "only the App updates channel blocked");
+    Check.that(!UpdateRules.canNotify(false, true, false), "notifications off for the app");
+    Check.that(!UpdateRules.canNotify(true, false, false), "not granted");
+    AtomicInteger calls = new AtomicInteger();
+    Check.equal(null, UpdateRules.weekly(true, counting(calls, new Result(Outcome.AVAILABLE, "0.3.0", 200)), null,
+        UpdateRules.canNotify(true, true, true)), "nothing to record as announced");
+    Check.equal(0, calls.get(), "GitHub isn't asked into a blocked channel");
+    // Settings reads app-level notifications only: a blocked channel alone stays silent, no note.
+    Check.equal(Notifications.ON, UpdateRules.notifications(true, true, true, false), "granted and on: no note");
+  }
+
+  public static void theSentenceIsOwedUntilAnsweredAndAgainAfterTheSwitchComesOn() {
+    Check.that(UpdateRules.askOwed(true, Notifications.ASK, false), "on, Android would ask, left unanswered: shown again");
+    Check.that(!UpdateRules.askOwed(true, Notifications.ASK, true), "Not now or Continue chosen");
+    Check.that(!UpdateRules.askOwed(false, Notifications.ASK, false), "switch off");
+    Check.that(!UpdateRules.askOwed(true, Notifications.ON, false), "already on");
+    Check.that(!UpdateRules.askOwed(true, Notifications.OFF, false), "refused for good: the note speaks instead");
+  }
+
+  /** A scheduler stand-in that can fail at any of its three calls. */
+  private static final class FakeScheduler implements UpdateRules.Scheduler {
+    final String failAt;
+    boolean pending;
+    final StringBuilder calls = new StringBuilder();
+
+    FakeScheduler(String failAt, boolean pending) {
+      this.failAt = failAt;
+      this.pending = pending;
+    }
+
+    private void call(String name) {
+      calls.append(name).append(' ');
+      if (name.equals(failAt)) throw new IllegalStateException("scheduler failed at " + name);
+    }
+
+    @Override
+    public boolean pending() {
+      call("pending");
+      return pending;
+    }
+
+    @Override
+    public void schedule() {
+      call("schedule");
+      pending = true;
+    }
+
+    @Override
+    public void cancel() {
+      call("cancel");
+      pending = false;
+    }
+  }
+
+  public static void theWeeklyJobWaitsForANetworkAndNeverRunsWhenTheSwitchComesOn() throws java.io.IOException {
+    Check.that(UpdateRules.FLEX_MS > 0 && UpdateRules.FLEX_MS < UpdateRules.INTERVAL_MS, "a flex window shorter than the week");
+    Check.that(UpdateRules.INTERVAL_MS - UpdateRules.FLEX_MS >= java.util.concurrent.TimeUnit.DAYS.toMillis(6),
+        "the first run is at least six days after the switch comes on");
+    java.nio.file.Path root = java.nio.file.Path.of(System.getProperty("excalibook.root", "."));
+    String updates = java.nio.file.Files.readString(root.resolve("src/com/merrimentlabs/excalibook/Updates.java"));
+    Check.that(updates.contains(".setPeriodic(UpdateRules.INTERVAL_MS, UpdateRules.FLEX_MS)"), "the job is scheduled with the flex window");
+    Check.that(updates.contains(".setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)"), "the job waits for a connection");
+    String manifest = java.nio.file.Files.readString(root.resolve("AndroidManifest.xml"));
+    Check.that(manifest.contains("android.permission.ACCESS_NETWORK_STATE"), "which needs ACCESS_NETWORK_STATE");
+  }
+
+  public static void aSchedulerFailureNeverReachesAppStart() {
+    FakeScheduler ok = new FakeScheduler("", false);
+    Check.equal(null, UpdateRules.apply(true, ok), "schedules");
+    Check.that(ok.pending, "the job is waiting");
+    Check.equal(null, UpdateRules.apply(false, ok), "cancels");
+    Check.that(!ok.pending, "the job is gone");
+    String[][] cases = {{"pending", "true"}, {"schedule", "true"}, {"cancel", "false"}};
+    for (String[] c : cases) {
+      FakeScheduler failing = new FakeScheduler(c[0], !Boolean.parseBoolean(c[1]));
+      RuntimeException e = UpdateRules.apply(Boolean.parseBoolean(c[1]), failing);
+      Check.that(e instanceof IllegalStateException, "a failure at " + c[0] + " is handed back, not thrown");
+      Check.that(failing.calls.toString().contains(c[0]), c[0] + " was called");
+    }
   }
 }

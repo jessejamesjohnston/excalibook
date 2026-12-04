@@ -4,6 +4,32 @@ All notable changes to Excalibook are written here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.2.1] - 2026-12-04
+
+Settings' Check for updates row now behaves as in the other Merriment Labs apps:
+
+- The weekly check asks GitHub nothing while only the "App updates" notifications are off in
+  Android's Settings (as it already did with all of Excalibook's notifications off), so a version
+  it couldn't show is still announced once they are back on. Settings adds no note for that
+  alone: you blocked that category yourself.
+- The sentence before Android's notification question comes back on your next visit to Settings
+  if you left without choosing Not now or Continue, and again whenever you turn the switch off and
+  on while Android would still ask.
+- With the switch on and notifications unable to show (Don't allow once, Not now, or turned off
+  later in Android's Settings), a note under the row now says a new version won't be announced,
+  with Allow notifications while Android would still ask, and Open Settings once it won't. Before,
+  the note appeared only once Android stopped asking.
+- A failure of Android's job scheduler can no longer stop Excalibook from opening.
+- The weekly check waits for a network connection (a fourth permission, network state, lets
+  Android's scheduler see one), and turning the switch on never checks at once: the first weekly
+  check comes six to seven days later. A weekly check set up by 0.2.0 is replaced by this one
+  when Excalibook starts or is updated.
+- Settings, its notices, the startup notice and the message bar follow Android's font size.
+  Excalidraw's editor keeps its size.
+- The weekly switch tells TalkBack whether it is on or off.
+- The message bar stays 6 seconds, or 10 with View release, or longer when Android's "time to
+  take action" setting asks for it.
+
 ## [0.2.0] - 2026-11-30
 
 The first release published by Merriment Labs, signed with the release key every later version

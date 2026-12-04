@@ -2,6 +2,7 @@
 // The page's side of the channel to the app, against a fake app: the
 // messages the shell (EditorActivity) sends, in the order it sends them.
 import { beforeEach, describe, expect, test, vi } from "vitest";
+import css from "../src/app.css?raw";
 
 type Android = typeof import("../src/android");
 
@@ -164,6 +165,27 @@ describe("files the app hands to the page", () => {
 });
 
 describe("window state the app follows", () => {
+  test("the system font scale sizes the app's own text, kept between 0.5 and 3; nonsense is ignored", () => {
+    const scale = () => document.documentElement.style.getPropertyValue("--xb-font-scale");
+    app.say({ type: "text.scale", scale: "1.3" });
+    expect(scale()).toBe("1.3");
+    app.say({ type: "text.scale", scale: "2.0" });
+    expect(scale()).toBe("2");
+    app.say({ type: "text.scale", scale: "9" });
+    expect(scale()).toBe("3");
+    app.say({ type: "text.scale", scale: "big" });
+    expect(scale()).toBe("3");
+    app.say({ type: "text.scale", scale: "1" });
+    expect(scale()).toBe("1");
+  });
+
+  test("every text size in app.css follows the font scale (only the app's own UI is styled there)", () => {
+    const sizes = css.match(/(font-size|line-height|font):[^;]*;/g) ?? [];
+    const fixed = sizes.filter((d) => /\d(px|rem)/.test(d) && !/var\(--xb-font-scale, 1\)/.test(d));
+    expect(sizes.length).toBeGreaterThan(20);
+    expect(fixed).toEqual([]);
+  });
+
   test("Back is told when something opens or closes, once per change", () => {
     android.reportOverlay(true);
     android.reportOverlay(true);
@@ -375,10 +397,11 @@ describe("the update check's messages", () => {
     android.updates.check();
     android.updates.setWeekly(true);
     android.updates.askNotifications();
+    android.updates.notNow();
     android.updates.openNotificationSettings();
     android.updates.openRelease();
     expect(app.messages()).toEqual([{ type: "update.query" }, { type: "update.check" }, { type: "update.weekly", on: true },
-      { type: "notify.ask" }, { type: "notify.settings" }, { type: "release.open" }]);
+      { type: "notify.ask" }, { type: "notify.notnow" }, { type: "notify.settings" }, { type: "release.open" }]);
     expect(app.sent.join("")).not.toMatch(/https?:|github/i);
     app.say({ type: "update.result", outcome: "available", version: "0.3.0" });
     app.say({ type: "update.result", outcome: "latest", version: "" });
@@ -387,9 +410,9 @@ describe("the update check's messages", () => {
     app.say({ type: "update.result", outcome: "something else" });
     expect(answers).toEqual([{ outcome: "available", version: "0.3.0" }, { outcome: "latest", version: "" },
       { outcome: "failed", version: "" }, { outcome: "failed", version: "" }, { outcome: "failed", version: "" }]);
-    app.say({ type: "update.state", weekly: "true", notifications: "ask" });
-    app.say({ type: "update.state", weekly: "false", notifications: "odd" });
-    expect(states).toEqual([{ weekly: true, notifications: "ask" }, { weekly: false, notifications: "off" }]);
+    app.say({ type: "update.state", weekly: "true", notifications: "ask", askOwed: "true" });
+    app.say({ type: "update.state", weekly: "false", notifications: "odd", askOwed: "yes" });
+    expect(states).toEqual([{ weekly: true, notifications: "ask", askOwed: true }, { weekly: false, notifications: "off", askOwed: false }]);
     answers.length = 0;
     app.say({ type: "update.result", outcome: "latest", version: "", shortMs: "7000", longMs: "30000" });
     app.say({ type: "update.result", outcome: "offline", version: "", shortMs: "5", longMs: "nope" });

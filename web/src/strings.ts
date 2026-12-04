@@ -53,6 +53,7 @@ export const strings = {
   updateNotificationsOff: "Notifications are off, so a new version won't be announced",
   continue: "Continue",
   openSettings: "Open Settings",
+  allowNotifications: "Allow notifications",
   close: "Close",
   /** Rule 36: allowBackup is off, and the drawing and library live in app storage. */
   backupNote: "Android's backup doesn't copy your drawing or library. Save the drawing to a file to keep a copy.",

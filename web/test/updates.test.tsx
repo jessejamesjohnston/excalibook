@@ -14,12 +14,18 @@ import { type UpdateAnswer, type UpdatesChannel, type UpdateState } from "../src
 
 const NOTICES: Notices = { own: { name: "Excalibook", version: "0.2.0", license: "MIT License", text: "x" }, parts: [] };
 
-/** A stand-in shell: records each call and lets the test answer. */
-function fakeShell(initial: UpdateState = { weekly: false, notifications: "ask" }) {
+/**
+ * A stand-in shell: records each call and lets the test answer. Like the shell, it keeps whether
+ * the sentence was answered (Not now or Continue) until the switch is turned on again, and sends
+ * askOwed from it.
+ */
+function fakeShell(initial: UpdateState = { weekly: false, notifications: "ask" }, answeredAtStart = false) {
   const calls: string[] = [];
   let answer: (a: UpdateAnswer) => void = () => {};
   let state: (s: UpdateState) => void = () => {};
   let current = initial;
+  let answered = answeredAtStart;
+  const withOwed = (s: UpdateState): UpdateState => ({ ...s, askOwed: s.weekly && s.notifications === "ask" && !answered });
   const channel: UpdatesChannel = {
     listen(a, s) {
       answer = a;
@@ -29,10 +35,18 @@ function fakeShell(initial: UpdateState = { weekly: false, notifications: "ask" 
     check: () => calls.push("check"),
     setWeekly: (on) => {
       calls.push(`weekly:${on}`);
+      if (on) answered = false;
       current = { ...current, weekly: on };
     },
     query: () => calls.push("query"),
-    askNotifications: () => calls.push("ask"),
+    askNotifications: () => {
+      calls.push("ask");
+      answered = true;
+    },
+    notNow: () => {
+      calls.push("notnow");
+      answered = true;
+    },
     openNotificationSettings: () => calls.push("settings"),
     openRelease: () => calls.push("release"),
   };
@@ -40,7 +54,7 @@ function fakeShell(initial: UpdateState = { weekly: false, notifications: "ask" 
     channel,
     calls,
     answer: (a: UpdateAnswer) => act(async () => answer(a)),
-    state: (s: Partial<UpdateState> = {}) => act(async () => state((current = { ...current, ...s }))),
+    state: (s: Partial<UpdateState> = {}) => act(async () => state(withOwed((current = { ...current, ...s })))),
   };
 }
 
@@ -62,7 +76,7 @@ async function open(shell = fakeShell()) {
   return shell;
 }
 const row = () => slot.querySelector<HTMLButtonElement>('[data-row="updates"]')!;
-const sw = () => slot.querySelector<HTMLButtonElement>("[role=switch]")!;
+const sw = () => slot.querySelector<HTMLInputElement>("[role=switch]")!;
 const line = () => row().querySelector(".xb-supporting")!.textContent;
 const bar = () => slot.querySelector(".xb-bar");
 const button = (text: string) => [...slot.querySelectorAll("button")].find((b) => b.textContent === text);
@@ -82,20 +96,34 @@ describe("the row and the switch", () => {
     expect(row().getAttribute("aria-label")).toBe("Check for updates, Checking GitHub…");
     await act(async () => sw().click());
     expect(shell.calls.filter((c) => c === "check")).toHaveLength(1);
-    expect(sw().getAttribute("aria-checked")).toBe("true");
+    expect(sw().checked).toBe(true);
   });
 
   test("the switch is off by default, its own stop, labeled Check weekly; the line explains the row in each state", async () => {
     const shell = await open();
-    expect(sw().getAttribute("aria-checked")).toBe("false");
+    expect(sw().checked).toBe(false);
     expect(sw().getAttribute("aria-label")).toBe("Check weekly");
-    expect(sw().tagName).toBe("BUTTON");
+    expect(sw().tagName).toBe("INPUT");
+    expect(sw().type).toBe("checkbox");
     expect(line()).toBe("Select to check now. The switch checks weekly.");
     await shell.state({ weekly: true, notifications: "on" });
     expect(line()).toBe("Checks weekly. Select to check now.");
     await act(async () => sw().click());
     expect(shell.calls).toContain("weekly:false");
     expect(line()).toBe("Select to check now. The switch checks weekly.");
+  });
+
+  test("the switch is a checkbox with the switch role, so its state is read in both positions; Enter and clicks flip it", async () => {
+    const shell = await open();
+    expect(sw().getAttribute("role")).toBe("switch");
+    expect(sw().checked).toBe(false);
+    expect(sw().matches(":checked")).toBe(false);
+    await act(async () => sw().click());
+    expect(sw().checked).toBe(true);
+    expect(sw().matches(":checked")).toBe(true);
+    await act(async () => void sw().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
+    expect(sw().checked).toBe(false);
+    expect(shell.calls).toEqual(["query", "weekly:true", "weekly:false"]);
   });
 
   test("the row, the divider and the switch sit in one line, the switch last", async () => {
@@ -132,10 +160,11 @@ describe("the answer, in the message bar", () => {
     expect(bar()).toBeNull();
   });
 
-  test("the bar is announced, closes with Close, and shows for 4 s, or 10 s with an action", async () => {
+  test("the bar is announced, closes with Close, and shows for 6 s, or 10 s with an action", async () => {
     vi.useFakeTimers();
     const shell = await open();
     expect(slot.querySelector(".xb-barslot")!.getAttribute("aria-live")).toBe("polite");
+    expect([SHORT_MS, LONG_MS]).toEqual([6000, 10000]);
     await shell.answer({ outcome: "latest", version: "" });
     await act(async () => void vi.advanceTimersByTime(SHORT_MS - 1));
     expect(bar()).not.toBeNull();
@@ -188,6 +217,7 @@ describe("turning the weekly check on asks for notifications the house's way", (
     expect(shell.calls).toEqual(["query", "weekly:true"]);
     await shell.state(); // the shell answers: notifications would be asked
     expect(slot.textContent).toContain(strings.updateAsk);
+    expect(slot.querySelector(".xb-tonal")).toBeNull(); // the sentence speaks, not the note
     expect(shell.calls).not.toContain("ask");
     const actions = slot.querySelector(".xb-actions")!;
     expect([...actions.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["Not now", "Continue"]);
@@ -202,7 +232,45 @@ describe("turning the weekly check on asks for notifications the house's way", (
     await shell.state();
     await act(async () => button("Not now")!.click());
     expect(shell.calls).not.toContain("ask");
-    expect(sw().getAttribute("aria-checked")).toBe("true");
+    expect(sw().checked).toBe(true);
+  });
+
+  test("a sentence left unanswered shows again on the next visit, but not after Not now", async () => {
+    const shell = await open();
+    await act(async () => sw().click());
+    await shell.state();
+    expect(slot.textContent).toContain(strings.updateAsk);
+    act(() => root.unmount()); // leave Settings without choosing
+    root = createRoot(slot);
+    await open(shell);
+    await shell.state();
+    expect(slot.textContent).toContain(strings.updateAsk);
+    await act(async () => button("Not now")!.click());
+    expect(shell.calls).toContain("notnow");
+    act(() => root.unmount());
+    root = createRoot(slot);
+    await open(shell);
+    await shell.state();
+    expect(slot.textContent).not.toContain(strings.updateAsk);
+    expect(sw().checked).toBe(true);
+  });
+
+  test("turning the switch off and on again brings the sentence back while Android would ask", async () => {
+    const shell = await open(fakeShell({ weekly: true, notifications: "ask" }, true));
+    await shell.state();
+    expect(slot.textContent).not.toContain(strings.updateAsk);
+    await act(async () => sw().click());
+    await shell.state();
+    await act(async () => sw().click());
+    await shell.state();
+    expect(slot.textContent).toContain(strings.updateAsk);
+    await act(async () => button("Not now")!.click());
+    await shell.state({ notifications: "on" }); // granted meanwhile: off and on asks nothing
+    await act(async () => sw().click());
+    await shell.state();
+    await act(async () => sw().click());
+    await shell.state();
+    expect(slot.textContent).not.toContain(strings.updateAsk);
   });
 
   test("with notifications already on, or the switch turned off, nothing is asked", async () => {
@@ -216,15 +284,55 @@ describe("turning the weekly check on asks for notifications the house's way", (
     const shell = await open(fakeShell({ weekly: true, notifications: "off" }));
     await shell.state();
     expect(slot.querySelector(".xb-tonal")!.textContent).toContain("Notifications are off, so a new version won't be announced");
+    expect(button("Allow notifications")).toBeUndefined();
     await act(async () => button("Open Settings")!.click());
     expect(shell.calls).toContain("settings");
     await act(async () => row().click());
     expect(shell.calls).toContain("check");
   });
 
+  test("refused once: the note offers Allow notifications, which asks Android again; allowing clears it", async () => {
+    const shell = await open();
+    await act(async () => sw().click());
+    await shell.state();
+    await act(async () => button("Continue")!.click());
+    await shell.state(); // Don't allow, once: Android would still ask
+    expect(slot.querySelector(".xb-tonal")!.textContent).toContain(strings.updateNotificationsOff);
+    expect(button("Open Settings")).toBeUndefined();
+    expect(strings.allowNotifications).toBe("Allow notifications");
+    await act(async () => button("Allow notifications")!.click());
+    expect(shell.calls.filter((c) => c === "ask")).toHaveLength(2);
+    await shell.state({ notifications: "on" });
+    expect(slot.querySelector(".xb-tonal")).toBeNull();
+  });
+
+  test("after Not now the note offers Allow notifications", async () => {
+    const shell = await open();
+    await act(async () => sw().click());
+    await shell.state();
+    await act(async () => button("Not now")!.click());
+    await shell.state();
+    expect(slot.querySelector(".xb-tonal")!.textContent).toContain(strings.updateNotificationsOff);
+    expect(button("Allow notifications")).toBeDefined();
+  });
+
+  test("notifications turned off later: the note shows, with the action that can bring them back", async () => {
+    const shell = await open(fakeShell({ weekly: true, notifications: "on" }, true));
+    await shell.state();
+    expect(slot.querySelector(".xb-tonal")).toBeNull();
+    await shell.state({ notifications: "off" }); // off in Android's Settings
+    expect(button("Open Settings")).toBeDefined();
+    expect(button("Allow notifications")).toBeUndefined();
+    await shell.state({ notifications: "ask" }); // the permission taken back: Android would ask
+    expect(button("Allow notifications")).toBeDefined();
+    expect(slot.textContent).not.toContain(strings.updateAsk);
+  });
+
   test("the switch off: no note, whatever notifications are", async () => {
     const shell = await open(fakeShell({ weekly: false, notifications: "off" }));
     await shell.state();
+    expect(slot.querySelector(".xb-tonal")).toBeNull();
+    await shell.state({ notifications: "ask" });
     expect(slot.querySelector(".xb-tonal")).toBeNull();
   });
 });

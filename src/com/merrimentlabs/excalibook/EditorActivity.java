@@ -142,9 +142,17 @@ public final class EditorActivity extends Activity implements Bridge.Handler, Ga
   @Override
   public void onConfigurationChanged(Configuration config) {
     super.onConfigurationChanged(config);
-    // Handled in place (the manifest's configChanges); only the text size needs pinning again.
+    // Handled in place (the manifest's configChanges); only the text size needs pinning again,
+    // and the page's own text told the new font scale.
     Page page = host.current();
-    if (page != null) PageHost.pinTextSize(page.view.getSettings());
+    if (page == null) return;
+    PageHost.pinTextSize(page.view.getSettings());
+    sendTextScale(page);
+  }
+
+  /** The system font scale, which the page applies to its own text (Settings, notices, the bar). */
+  private void sendTextScale(Page page) {
+    page.send(Protocol.TEXT_SCALE, "scale", Float.toString(getResources().getConfiguration().fontScale));
   }
 
   @Override
@@ -194,6 +202,7 @@ public final class EditorActivity extends Activity implements Bridge.Handler, Ga
   @Override
   public void ready(Page page, JavaScriptReplyProxy reply) {
     page.markReady(reply);
+    sendTextScale(page);
     setBackToPage(false);
     AppLog.info("page is up", LogValue.of(inbox.waiting()));
     inbox.deliver();
@@ -270,7 +279,7 @@ public final class EditorActivity extends Activity implements Bridge.Handler, Ga
       runOnUiThread(() -> {
         checking = false;
         page.send(Protocol.UPDATE_RESULT, "outcome", outcomeName(r.outcome()), "version", r.version(),
-            "shortMs", Long.toString(barTimeout(4000, false)), "longMs", Long.toString(barTimeout(10000, true)));
+            "shortMs", Long.toString(barTimeout(6000, false)), "longMs", Long.toString(barTimeout(10000, true)));
       });
     }, "excalibook-update-check").start();
   }
@@ -316,20 +325,30 @@ public final class EditorActivity extends Activity implements Bridge.Handler, Ga
   }
 
   private void sendUpdateState(Page page) {
-    String notifications = Updates.notifications(this).name().toLowerCase(java.util.Locale.ROOT);
-    page.send(Protocol.UPDATE_STATE, "weekly", Boolean.toString(Updates.weekly(this)), "notifications", notifications);
+    UpdateRules.Notifications n = Updates.notifications(this);
+    page.send(Protocol.UPDATE_STATE, "weekly", Boolean.toString(Updates.weekly(this)),
+        "notifications", n.name().toLowerCase(java.util.Locale.ROOT), "askOwed", Boolean.toString(Updates.askOwed(this, n)));
   }
 
   /** Android's question, only after the page showed its sentence and the person chose Continue. */
   @Override
   public void notifyAsk(Page page) {
     if (page != host.current()) return;
+    Updates.recordAnswered(this);
     if (Updates.notifications(this) != UpdateRules.Notifications.ASK) {
       sendUpdateState(page);
       return;
     }
     Updates.recordAsked(this);
     requestPermissions(new String[] {android.Manifest.permission.POST_NOTIFICATIONS}, ASK_NOTIFICATIONS);
+  }
+
+  /** "Not now" on the page's sentence: it isn't shown again until the switch is turned on again. */
+  @Override
+  public void notifyNotNow(Page page) {
+    if (page != host.current()) return;
+    Updates.recordAnswered(this);
+    sendUpdateState(page);
   }
 
   @Override

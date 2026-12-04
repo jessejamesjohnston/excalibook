@@ -108,9 +108,10 @@ layout.
 - **Focus ring.** Tab also passes through two stops that show no ring, the page itself and the
   editor's container: that is Excalidraw's own Tab order.
 
-- **Text size.** Android's font size setting doesn't change Excalibook's menus and dialogs. The
-  WebView can only scale text, not the boxes around it, and Excalidraw's toolbar, hints and
-  welcome screen are laid out in fixed sizes, so at 200% the text overlaps and clips. Android's
+- **Text size.** Android's font size setting scales Excalibook's own text: Settings, its
+  notices, the startup notice and the message at the bottom of Settings. It doesn't change
+  Excalidraw's editor (its menus, toolbar, hints and dialogs): those are laid out in fixed
+  sizes, so at 200% their text would overlap and clip. Android's
   **Display size** setting scales the whole interface evenly instead, and works: at 150%
   Excalidraw moves to its compact layout and its controls stay inside the window. The drawing
   itself zooms with Ctrl and + or −, or the zoom buttons in the full layout, from 10% to 3,000%.
@@ -135,14 +136,14 @@ The request carries no account and nothing about your device beyond what any web
 such as your IP address; with the switch off and the row not selected, Excalibook never contacts
 GitHub. There are no accounts, analytics, ads or crash reporting.
 
-Excalibook asks for three permissions, all for the update check: internet (for its one request),
-notifications (for the weekly check's one notice per new version, asked only when you turn the
+Excalibook asks for four permissions, all for the update check: internet (for its one request),
+notifications (for the weekly check's one notice per new version, asked only after you turn the
 switch on), and running at startup (so the weekly check's schedule survives a restart). The
 details are on the [privacy page](https://merrimentlabs.com/privacy/excalibook).
 
 ## Install
 
-1. On your Googlebook, download `excalibook-0.2.0.apk` and `SHA256SUMS` from the
+1. On your Googlebook, download `excalibook-0.2.1.apk` and `SHA256SUMS` from the
    **[latest release](../../releases/latest)**.
 2. Open the APK from the Download folder in Files, and allow Files to install apps if Android asks.
 3. Open Excalibook from the launcher.
@@ -152,14 +153,17 @@ why Android asks first; from 0.2.0 on, every release is signed with the same key
 installs over the old.
 
 **If you have 0.1.0**, reinstall once: 0.1.0 was signed with a different key, so Android won't
-install 0.2.0 over it. First save your drawing to a file (Ctrl+S) and your library from the
-Library's menu, then uninstall 0.1.0, install 0.2.0, and open them again. Uninstalling removes the
+install 0.2.1 over it. First save your drawing to a file (Ctrl+S) and your library from the
+Library's menu, then uninstall 0.1.0, install 0.2.1, and open them again. Uninstalling removes the
 drawing the app kept for you.
 
 **Updates.** In Settings, About, selecting Check for updates asks GitHub whether a newer version
 is out, and the switch at the end of that row (off until you turn it on) asks once a week and
-tells you with a notification. The answer appears in a message at the bottom of the page; for a
-newer version it offers View release, which opens the release page only when you choose it.
+tells you with a notification. While its notification can't show, the weekly check asks
+nothing. When Excalibook's notifications aren't allowed or are off in Android's Settings, a note
+under the row says so, with Allow notifications while Android would still ask, or Open Settings.
+If you block only its "App updates" notifications, it stays silent on purpose. The answer appears in a message at the bottom of the
+page; for a newer version it offers View release, which opens the release page only when you choose it.
 Excalibook never downloads or installs anything itself.
 
 **Check what you downloaded** (optional, in the Googlebook's Linux terminal, with the files moved
@@ -173,13 +177,13 @@ and the signing certificate's SHA-256 must be the release key's,
 
 `6A:57:56:7E:95:0C:68:26:0E:FE:FF:3C:33:1B:EC:D2:0F:66:38:5E:57:3C:C1:13:59:D0:DD:E8:41:4D:40:AA`
 
-which `apksigner verify --print-certs excalibook-0.2.0.apk` (Debian's `apksigner` package) prints
+which `apksigner verify --print-certs excalibook-0.2.1.apk` (Debian's `apksigner` package) prints
 as
 
 `6a57567e950c68260efeff3c331becd20f66385e573cc11359d0dde8414d40aa`
 
 From a clone of this repository,
-`scripts/release.sh --verify excalibook-0.2.0.apk` checks the signature, the certificate and the
+`scripts/release.sh --verify excalibook-0.2.1.apk` checks the signature, the certificate and the
 contents for you.
 
 **Live window resizing** (optional, needs adb once). Googlebook OS resizes most apps' windows under
@@ -204,7 +208,7 @@ system's Save dialog, Back, and the window's colors. There is no native code and
 
 Every build runs the tests first and stops on a warning:
 
-- **The page's unit tests** (Vitest, 514 tests): the unsaved-changes fingerprint, the drawing,
+- **The page's unit tests** (Vitest, 523 tests): the unsaved-changes fingerprint, the drawing,
   images, library and view kept in IndexedDB, what startup does with a drawing it can't read,
   autosave, Save as, the channel to the Android side, Settings and its update row, the dialogs' keyboard handling and
   contrast, and the string-style test over the app's own text. Which file Ctrl+S writes to is
@@ -217,8 +221,8 @@ Every build runs the tests first and stops on a warning:
   Exempt, and run in the end-to-end checks instead: the React components and hooks that wire
   that logic to Excalidraw (the `.tsx` files and `use*.ts`), and the two files that work only on
   Excalidraw's live page (`windowHooks.ts`, `images.ts`).
-- **JVM tests** for the Java that decides on plain strings, without Android classes (66 tests,
-  158,702 cases, run under a Turkish locale): a generated table of 15,840 navigations and 497 file
+- **JVM tests** for the Java that decides on plain strings, without Android classes (72 tests,
+  158,742 cases, run under a Turkish locale): a generated table of 15,840 navigations and 497 file
   paths that try to climb out, the shell's own check of a link's raw text over 2,160 ordinary links
   that must open and 300-odd hostile ones that must not, generated file names and links that must never reach the log, a
   scan that fails any log call that could carry a file's name, and the rules for which files may
@@ -292,7 +296,7 @@ sudo apt install aapt zipalign apksigner default-jdk-headless python3 python3-ve
 ```
 
 The build stops if a test fails, if the compiler or the typecheck warns, if a bundled part isn't
-permissively licensed, if the APK asks for any permission but the update check's three, if the
+permissively licensed, if the APK asks for any permission but the update check's four, if the
 drawing page loads anything from outside the app, if a release APK contains the debug
 build's test hooks, or if a patch to Excalidraw no longer applies.
 [docs/TESTING.md](docs/TESTING.md) covers the end-to-end checks.

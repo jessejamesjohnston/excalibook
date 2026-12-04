@@ -8,8 +8,14 @@
 // itself is the shell's (UpdateCheck).
 //
 // Turning the switch on asks for notifications the house's way (rule 17): one sentence of why
-// with "Not now" and "Continue", and Android's question only from Continue. Once notifications
-// are off for good, a note says a new version won't be announced, with "Open Settings" (rule 18).
+// with "Not now" and "Continue", and Android's question only from Continue (or the note's Allow
+// notifications). The shell keeps
+// whether the sentence is owed (askOwed), so one left unanswered shows again on the next visit,
+// and turning the switch off and on brings it back while Android would still ask. When notifications
+// can't show while the switch is on (a refusal, Not now, or turned off later) and the sentence
+// isn't showing, a note says a new version won't be announced (rule 18): with "Allow
+// notifications", which opens Android's question, while Android would still ask, and "Open
+// Settings" once refused for good or turned off in Android's Settings.
 import { useEffect, useRef, useState } from "react";
 import { updates as shell, type UpdateAnswer, type UpdatesChannel, type UpdateState } from "./android";
 import { Icon } from "./icons";
@@ -37,8 +43,6 @@ export function UpdatesRow({ onAnswer, channel = shell }: { onAnswer: (m: BarMes
   const [state, setState] = useState<UpdateState>({ weekly: false, notifications: "on" });
   const [checking, setChecking] = useState(false);
   const [asking, setAsking] = useState(false);
-  /** The switch was just turned on: the state that answers it decides whether to ask. */
-  const turnedOn = useRef(false);
   const answer = useRef(onAnswer);
   answer.current = onAnswer;
 
@@ -50,8 +54,7 @@ export function UpdatesRow({ onAnswer, channel = shell }: { onAnswer: (m: BarMes
       },
       (s) => {
         setState(s);
-        if (turnedOn.current) setAsking(s.weekly && s.notifications === "ask");
-        turnedOn.current = false;
+        setAsking(s.weekly && s.notifications === "ask" && s.askOwed === true);
       },
     );
     channel.query();
@@ -68,11 +71,10 @@ export function UpdatesRow({ onAnswer, channel = shell }: { onAnswer: (m: BarMes
   const flip = () => {
     const on = !state.weekly;
     setState({ ...state, weekly: on });
-    turnedOn.current = on;
     if (!on) setAsking(false);
     channel.setWeekly(on);
   };
-  const off = state.weekly && !asking && state.notifications === "off";
+  const off = state.weekly && !asking && state.notifications !== "on";
 
   return (
     <>
@@ -85,15 +87,33 @@ export function UpdatesRow({ onAnswer, channel = shell }: { onAnswer: (m: BarMes
           </span>
         </button>
         <span className="xb-divider" aria-hidden="true" />
-        <button className="xb-switch" role="switch" aria-checked={state.weekly} aria-label={strings.updateWeekly} onClick={flip}>
-          <span className="xb-switch__thumb" />
-        </button>
+        {/* A native checkbox with the switch role, so Android's accessibility reads its on or off
+            state; Space toggles it natively, and Enter does too, as on the button it replaced. */}
+        <label className="xb-switch">
+          <input
+            type="checkbox"
+            role="switch"
+            className="xb-switch__input"
+            checked={state.weekly}
+            aria-label={strings.updateWeekly}
+            onChange={flip}
+            onKeyDown={(e) => {
+              if (e.key !== "Enter") return;
+              e.preventDefault();
+              flip();
+            }}
+          />
+          <span className="xb-switch__thumb" aria-hidden="true" />
+        </label>
       </div>
       {asking && (
         <div className="xb-ask">
           <p className="xb-body">{strings.updateAsk}</p>
           <div className="xb-actions">
-            <button onClick={() => setAsking(false)}>{strings.notNow}</button>
+            <button onClick={() => {
+              setAsking(false);
+              channel.notNow();
+            }}>{strings.notNow}</button>
             <button className="xb-primary" onClick={() => {
               setAsking(false);
               channel.askNotifications();
@@ -104,7 +124,11 @@ export function UpdatesRow({ onAnswer, channel = shell }: { onAnswer: (m: BarMes
       {off && (
         <div className="xb-tonal">
           <span className="xb-supporting">{strings.updateNotificationsOff}</span>
-          <button onClick={channel.openNotificationSettings}>{strings.openSettings}</button>
+          {state.notifications === "ask" ? (
+            <button onClick={channel.askNotifications}>{strings.allowNotifications}</button>
+          ) : (
+            <button onClick={channel.openNotificationSettings}>{strings.openSettings}</button>
+          )}
         </div>
       )}
     </>

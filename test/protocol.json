@@ -25,7 +25,9 @@
     "updateQuery": "update.query",
     "updateResult": "update.result",
     "updateState": "update.state",
+    "textScale": "text.scale",
     "notifyAsk": "notify.ask",
+    "notifyNotNow": "notify.notnow",
     "notifySettings": "notify.settings",
     "releaseOpen": "release.open"
   },

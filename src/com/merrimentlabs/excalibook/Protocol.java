@@ -36,6 +36,8 @@ final class Protocol {
   static final String UPDATE_QUERY = "update.query";
   /** "Continue" after the sentence before Android's notification question: Android asks. */
   static final String NOTIFY_ASK = "notify.ask";
+  /** "Not now" on that sentence: the shell remembers it until the switch is turned on again. */
+  static final String NOTIFY_NOT_NOW = "notify.notnow";
   /** "Open Settings" once notifications are off: Android's notification settings for the app. */
   static final String NOTIFY_SETTINGS = "notify.settings";
   /** "View release": the release page, a fixed address the page never sends. */
@@ -54,8 +56,10 @@ final class Protocol {
   static final String FILE_RESUMED = "file.resumed";
   /** A check's answer: outcome (available, latest, none, offline or failed) and, when available, version. */
   static final String UPDATE_RESULT = "update.result";
-  /** The weekly switch ("true" or "false") and notifications (on, ask or off). */
+  /** The weekly switch ("true" or "false"), notifications (on, ask or off) and askOwed ("true" or "false"). */
   static final String UPDATE_STATE = "update.state";
+  /** The system font scale ("1.3"), for the app's own text; Excalidraw's keeps its size. */
+  static final String TEXT_SCALE = "text.scale";
 
   /** The largest binary message either side sends: 4 MiB. */
   static final int CHUNK_BYTES = 4 << 20;

@@ -5,17 +5,19 @@
      anything newer is set in code. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.merrimentlabs.excalibook"
-    android:versionCode="3"
-    android:versionName="0.2.0">
+    android:versionCode="4"
+    android:versionName="0.2.1">
 
   <uses-sdk android:minSdkVersion="37" android:targetSdkVersion="37" />
   <!-- Only for the update check (Settings, About): INTERNET for its one request to GitHub, which
        the shell makes (UpdateCheck); the drawing page's web view blocks network loads. The other
-       two serve the weekly check, which is off until the person turns it on: its one notification
-       per version, and its job surviving a restart. -->
+       three serve the weekly check, which is off until the person turns it on: its one
+       notification per version, its job surviving a restart, and its job waiting for a network
+       connection (Android's job scheduler requires ACCESS_NETWORK_STATE for that). -->
   <uses-permission android:name="android.permission.INTERNET" />
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
   <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+  <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
   <!-- Links open in the default browser: the shell asks which app opens a plain https link
        (EditorActivity.openOutside), which Android answers only for apps listed here. -->
   <queries>

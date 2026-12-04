@@ -14,7 +14,6 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
-import java.util.concurrent.TimeUnit;
 
 /**
  * The update check's Android side (app-standard rule 35; Bookmend's WeeklyUpdateCheck is the
@@ -24,14 +23,14 @@ import java.util.concurrent.TimeUnit;
  *
  * The weekly job is scheduled only while the switch is on; turning it off cancels it, so with the
  * switch off Excalibook never asks GitHub on its own. It uses Android's job scheduler, survives a
- * restart (RECEIVE_BOOT_COMPLETED) and waits for a battery that isn't low. It asks for no network,
- * which would need ACCESS_NETWORK_STATE: a week that finds no connection waits for the next.
+ * restart (persisted, which RECEIVE_BOOT_COMPLETED allows), waits for a battery that isn't low and
+ * for a network connection (which needs ACCESS_NETWORK_STATE). Turning the switch on never checks
+ * at once: the first run falls in the last day of the first week (UpdateRules.FLEX_MS).
  */
 final class Updates {
   private Updates() {}
 
   static final int JOB_ID = 4301;
-  static final long INTERVAL_MS = TimeUnit.DAYS.toMillis(7);
   static final String CHANNEL = "updates";
   static final int NOTIFICATION_ID = 4301;
 
@@ -39,6 +38,8 @@ final class Updates {
   private static final String WEEKLY = "weekly";
   private static final String LAST_ANNOUNCED = "last_announced";
   private static final String ASKED = "notifications.asked";
+  /** Not now or Continue chosen since the switch was last turned on. */
+  private static final String ANSWERED = "notifications.answered";
 
   private static SharedPreferences prefs(Context context) {
     return context.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
@@ -51,7 +52,10 @@ final class Updates {
 
   /** Turns the weekly check on or off, and puts the schedule in line. */
   static void setWeekly(Context context, boolean on) {
-    prefs(context).edit().putBoolean(WEEKLY, on).apply();
+    SharedPreferences.Editor edit = prefs(context).edit().putBoolean(WEEKLY, on);
+    // Turning the switch on owes the sentence again (UpdateRules.askOwed).
+    if (on) edit.putBoolean(ANSWERED, false);
+    edit.apply();
     sync(context, on);
   }
 
@@ -64,24 +68,35 @@ final class Updates {
     sync(context, weekly(context));
   }
 
+  /** Never throws (UpdateRules.apply): a scheduler failure can't stop the app opening. */
   private static void sync(Context context, boolean on) {
     JobScheduler scheduler = context.getSystemService(JobScheduler.class);
     if (scheduler == null) return;
-    switch (UpdateRules.sync(on, scheduler.getPendingJob(JOB_ID) != null)) {
-      case CANCEL:
-        scheduler.cancel(JOB_ID);
-        break;
-      case SCHEDULE:
+    RuntimeException failed = UpdateRules.apply(on, new UpdateRules.Scheduler() {
+      @Override
+      public boolean pending() {
+        // An older job (0.2.0's: no flex window, no network) counts as none, so it is replaced.
+        JobInfo job = scheduler.getPendingJob(JOB_ID);
+        return job != null && UpdateRules.current(job.getIntervalMillis(), job.getFlexMillis(), job.getRequiredNetwork() != null);
+      }
+
+      @Override
+      public void schedule() {
+        // Persisted (RECEIVE_BOOT_COMPLETED): Android keeps the job across a restart.
         scheduler.schedule(new JobInfo.Builder(JOB_ID, new ComponentName(context, UpdateJob.class))
-            .setPeriodic(INTERVAL_MS)
+            .setPeriodic(UpdateRules.INTERVAL_MS, UpdateRules.FLEX_MS)
             .setPersisted(true)
             .setRequiresBatteryNotLow(true)
+            .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
             .build());
-        break;
-      case KEEP:
-      default:
-        break;
-    }
+      }
+
+      @Override
+      public void cancel() {
+        scheduler.cancel(JOB_ID);
+      }
+    });
+    if (failed != null) AppLog.warn("the weekly schedule couldn't be updated", LogText.error(failed));
   }
 
   /** The installed version's name, as the About header shows it. */
@@ -93,7 +108,11 @@ final class Updates {
     }
   }
 
-  /** One week's check (on the job's thread): a newer version posts one quiet notification, once. */
+  /**
+   * One week's check (on the job's thread): a newer version posts one quiet notification, once.
+   * When no notification could show (notifications off, or only the "App updates" channel
+   * blocked) it asks GitHub nothing and records nothing.
+   */
   static void runWeekly(Context context, UpdateCheck check) {
     String installed = installedVersion(context);
     String found = UpdateRules.weekly(weekly(context), () -> logged(check.check(installed)),
@@ -128,8 +147,16 @@ final class Updates {
 
   private static boolean canNotify(Context context) {
     NotificationManager manager = context.getSystemService(NotificationManager.class);
-    return manager != null && manager.areNotificationsEnabled()
-        && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED;
+    if (manager == null) return false;
+    return UpdateRules.canNotify(manager.areNotificationsEnabled(),
+        context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED,
+        channelBlocked(manager));
+  }
+
+  /** Whether the "App updates" channel is blocked; one not created yet isn't. */
+  private static boolean channelBlocked(NotificationManager manager) {
+    NotificationChannel channel = manager.getNotificationChannel(CHANNEL);
+    return channel != null && channel.getImportance() == NotificationManager.IMPORTANCE_NONE;
   }
 
   private static void notify(Context context, String version) {
@@ -150,13 +177,27 @@ final class Updates {
         .build());
   }
 
-  /** How notifications stand for the Settings page: on, Android would ask, or off. */
+  /**
+   * How notifications stand for the Settings page: on, Android would ask, or off, for the app as a
+   * whole. Only the "App updates" channel blocked stays on here on purpose (the person blocked
+   * that category themselves, so the page adds no note); it stops only the weekly job (canNotify).
+   */
   static UpdateRules.Notifications notifications(Activity activity) {
     NotificationManager manager = activity.getSystemService(NotificationManager.class);
     boolean granted = activity.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED;
     return UpdateRules.notifications(granted, manager != null && manager.areNotificationsEnabled(),
         prefs(activity).getBoolean(ASKED, false),
         activity.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS));
+  }
+
+  /** Whether the page owes its sentence before Android's question (UpdateRules.askOwed). */
+  static boolean askOwed(Activity activity, UpdateRules.Notifications notifications) {
+    return UpdateRules.askOwed(weekly(activity), notifications, prefs(activity).getBoolean(ANSWERED, false));
+  }
+
+  /** Records that the person chose Not now or Continue, so the sentence isn't shown again. */
+  static void recordAnswered(Context context) {
+    prefs(context).edit().putBoolean(ANSWERED, true).apply();
   }
 
   /** Records that the app asked, just before it does, so a refusal for good can be told apart. */

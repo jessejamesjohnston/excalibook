@@ -20,7 +20,9 @@ soon as I can manage; this is a one-person project.
   and `sendBeacon`) from the editor's window, and the same script removes them from every frame
   window the page creates or reaches, at the moment it is inserted or read (`PageGuards`,
   `web/public/page-guards.js`; the build fails if Excalidraw's page starts using one of them). The
-  APK holds the INTERNET permission only for the update check below; `test/java/.../OfflineTest`
+  APK holds the INTERNET permission only for the update check below (with notifications, run at
+  startup and network state for its weekly job, which waits for a connection);
+  `test/java/.../OfflineTest`
   fails the build if any code but the update check opens a connection, or if the page's own code
   gains a way out. Checked on a Googlebook on 2026-11-29 (docs/TESTING.md, step 13, with Chrome on
   the same device and network as the control): the policy refused fetch and both WebSockets, and
@@ -35,7 +37,8 @@ soon as I can manage; this is a one-person project.
   `https://api.github.com/repos/jessejamesjohnston/excalibook/releases/latest`, an unauthenticated
   GET with no redirects followed, made by the Android shell (`UpdateCheck`), never the page, and
   only when the person selects Check for updates in Settings, About, or has turned on the weekly
-  check (off by default). It reads at most 64 KB and gives up after about 45 seconds at most
+  check (off by default), and then only in a week when its notification could show (not while
+  Excalibook's notifications, or only its "App updates" channel, are off). It reads at most 64 KB and gives up after about 45 seconds at most
   (15 seconds to connect, 15 for each read, and no read started after 30 seconds), plus however
   long the name lookup takes, which those timeouts don't bound. It takes only the release's
   tag, shown only if it is a plain version number. The release page opens only when the person

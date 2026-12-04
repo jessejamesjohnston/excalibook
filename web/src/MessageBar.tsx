@@ -3,7 +3,7 @@
 // reference): drawn in the page, never a system toast, since Excalidraw's own toast sits under
 // the page and has no action. It is announced, has a Close button, and shows for Android's
 // recommended time, which the shell reads from the person's "time to take action" setting
-// (Material's short 4 s, or with an action long 10 s, when it sends none). It waits while a control
+// (the house's 6 s, or with an action 10 s, when it sends none). It waits while a control
 // in it has focus. A new message replaces the one showing.
 import { useEffect, useState } from "react";
 import { Icon } from "./icons";
@@ -12,7 +12,7 @@ import { strings } from "./strings";
 /** One message: its text, an optional action, and an id that tells a repeat from the one before. */
 export type BarMessage = { text: string; action?: string; onAction?: () => void; timeout?: number; id: number };
 
-export const SHORT_MS = 4000;
+export const SHORT_MS = 6000;
 export const LONG_MS = 10000;
 
 let ids = 0;

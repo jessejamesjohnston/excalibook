@@ -44,7 +44,9 @@ export const PROTOCOL = {
   updateQuery: "update.query",
   updateResult: "update.result",
   updateState: "update.state",
+  textScale: "text.scale",
   notifyAsk: "notify.ask",
+  notifyNotNow: "notify.notnow",
   notifySettings: "notify.settings",
   releaseOpen: "release.open",
   chunkBytes: 4 * 1024 * 1024,
@@ -161,10 +163,14 @@ function onMessage(e: MessageEvent) {
     case PROTOCOL.updateResult:
       updateListeners.answer?.(updateAnswer(m));
       break;
+    case PROTOCOL.textScale:
+      applyTextScale(m.scale);
+      break;
     case PROTOCOL.updateState:
       updateListeners.state?.({
         weekly: m.weekly === "true",
         notifications: m.notifications === "on" || m.notifications === "ask" ? m.notifications : "off",
+        askOwed: m.askOwed === "true",
       });
       break;
     case PROTOCOL.askDone:
@@ -325,6 +331,18 @@ export function openLink(url: string) {
   send({ type: PROTOCOL.linkOpen, url });
 }
 
+/**
+ * The system font scale, for the app's own text (Settings, its notices, the startup notice, the
+ * message bar): app.css multiplies each of their sizes by --xb-font-scale. Excalidraw's editor keeps its
+ * size, since its toolbar and hints are fixed-size and overlap when scaled (the shell pins the
+ * WebView's own text zoom). Kept between 0.5 and 3; anything else is ignored.
+ */
+export function applyTextScale(v: unknown): void {
+  const n = Number(str(v));
+  if (str(v) === "" || !Number.isFinite(n)) return;
+  document.documentElement.style.setProperty("--xb-font-scale", String(Math.min(3, Math.max(0.5, n))));
+}
+
 // ---- Updates (Settings, About; app-standard rule 35) ------------------------------------------
 // The shell makes the one request, keeps the weekly switch and opens the release page; the page
 // only asks and shows the answer. Nothing here carries an address.
@@ -333,8 +351,12 @@ export function openLink(url: string) {
 export type UpdateOutcome = "available" | "latest" | "none" | "offline" | "failed";
 /** With the bar's times the shell reads from Android's accessibility settings, when it sends them. */
 export type UpdateAnswer = { outcome: UpdateOutcome; version: string; shortMs?: number; longMs?: number };
-/** Notifications: on, Android would ask, or off (refused for good, or off in Android's Settings). */
-export type UpdateState = { weekly: boolean; notifications: "on" | "ask" | "off" };
+/**
+ * Notifications: on, Android would ask, or off (refused for good, or off in Android's Settings).
+ * askOwed: the sentence before Android's question is owed (switch on, Android would ask, and
+ * neither Not now nor Continue chosen since the switch was turned on); the shell keeps it.
+ */
+export type UpdateState = { weekly: boolean; notifications: "on" | "ask" | "off"; askOwed?: boolean };
 
 const OUTCOMES: readonly string[] = ["available", "latest", "none", "offline", "failed"];
 
@@ -363,6 +385,8 @@ export type UpdatesChannel = {
   setWeekly(on: boolean): void;
   query(): void;
   askNotifications(): void;
+  /** Not now on the sentence; the shell remembers it until the switch is turned on again. */
+  notNow(): void;
   openNotificationSettings(): void;
   openRelease(): void;
 };
@@ -380,6 +404,7 @@ export const updates: UpdatesChannel = {
   setWeekly: (on) => send({ type: PROTOCOL.updateWeekly, on }),
   query: () => send({ type: PROTOCOL.updateQuery }),
   askNotifications: () => send({ type: PROTOCOL.notifyAsk }),
+  notNow: () => send({ type: PROTOCOL.notifyNotNow }),
   openNotificationSettings: () => send({ type: PROTOCOL.notifySettings }),
   openRelease: () => send({ type: PROTOCOL.releaseOpen }),
 };

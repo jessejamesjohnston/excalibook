@@ -21,7 +21,7 @@ DEX_MARKERS = [b"TEST_HOOK", b"break-next-read", b"FailsPartway", b"test-hooks",
 PAGE_MARKER = b"xb-debug-hooks"
 # The update check's permissions (AndroidManifest.xml says why), and no others.
 PERMISSIONS = {"android.permission.INTERNET", "android.permission.POST_NOTIFICATIONS",
-               "android.permission.RECEIVE_BOOT_COMPLETED"}
+               "android.permission.RECEIVE_BOOT_COMPLETED", "android.permission.ACCESS_NETWORK_STATE"}
 
 
 def hooks(apk):

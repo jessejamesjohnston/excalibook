@@ -21,9 +21,9 @@ Terms used throughout:
 1. Package `com.merrimentlabs.excalibook`. Minimum and target API level 37 (Android 17). Version
    name and code live in one place, the manifest, and the build passes the version name to the
    page.
-2. **Three permissions, for the update check only.** INTERNET (its one request, made by the shell,
-   never the page), POST_NOTIFICATIONS (the weekly check's notice) and RECEIVE_BOOT_COMPLETED (its
-   job surviving a restart). The build fails if the APK requests any other (section 13). The
+2. **Four permissions, for the update check only.** INTERNET (its one request, made by the shell,
+   never the page), POST_NOTIFICATIONS (the weekly check's notice), RECEIVE_BOOT_COMPLETED (its
+   job surviving a restart) and ACCESS_NETWORK_STATE (its job waiting for a connection). The build fails if the APK requests any other (section 13). The
    page's web view blocks network loads (section 2.5), every response carries the Content Security
    Policy in `PageGuards.POLICY`, and a document-start script (`web/public/page-guards.js`)
    removes the WebRTC, WebSocket, EventSource, WebTransport and `sendBeacon` entry points before
@@ -78,7 +78,11 @@ The app's one network request, made by the shell, never the page:
   one IMPORTANCE_LOW notification per new version, tapping it opens the release page in the
   default browser (`Links.browserIntent`). The decisions are `UpdateRules`', tested on plain values.
 - Notifications are asked for only from the page's Continue (section 4, `notify.ask`), and only
-  when Android would still ask; the answer comes back as `update.state`.
+  when Android would still ask; the answer comes back as `update.state`. The shell keeps whether
+  the page's sentence is owed (`UpdateRules.askOwed`): turning the switch on owes it, Not now
+  (`notify.notnow`) or Continue answers it, so a sentence left unanswered shows again on the next
+  visit. The weekly job asks GitHub nothing while no notification could show, the "App updates"
+  channel blocked included, and a scheduler failure is logged, never thrown (`UpdateRules.apply`).
 
 ## 2. Serving the page
 
@@ -121,8 +125,10 @@ The app's one network request, made by the shell, never the page:
    - It never loads plain-http content, and it can't open extra windows.
    - The web view never zooms the page on its own (no pinch zoom, no zoom buttons) and never
      recolors it for dark mode: Excalidraw zooms the canvas and has its own dark theme.
-   - The system font size doesn't scale the page's text. Excalidraw's toolbar and hints are
-     fixed-size and overlap at 200%; the README states the exception and points to Display size.
+   - The system font size doesn't scale Excalidraw's text (the text zoom stays 100%). Excalidraw's
+     toolbar and hints are fixed-size and overlap at 200%; the README states the exception and
+     points to Display size. The app's own text follows it: `text.scale` at ready and after every
+     configuration change.
 7. The page's camera and microphone requests are denied. The page's own service worker
    registration is refused by the page itself; the shell needs no service worker support.
 8. The page's title becomes the window and task title when it is not empty and doesn't look like
@@ -210,7 +216,8 @@ JSON and types it doesn't know; the shell must do the same.
 | `update.check` | none | Settings' Check for updates row was selected | One check at a time (`UpdateCheck`, off the main thread); answer `update.result`. |
 | `update.weekly` | `on`: boolean | The row's Check weekly switch | Store it, schedule or cancel the weekly job (`Updates`), answer `update.state`. |
 | `update.query` | none | Settings opened | Answer `update.state`. |
-| `notify.ask` | none | Continue, after the page's sentence about notifications | Android's question, only if it would ask; the answer, as `update.state`. |
+| `notify.ask` | none | Continue, after the page's sentence about notifications, or the note's Allow notifications | Record the sentence answered; Android's question, only if it would ask; the answer, as `update.state`. |
+| `notify.notnow` | none | Not now, on that sentence | Record the sentence answered until the switch is turned on again; answer `update.state`. |
 | `notify.settings` | none | Open Settings, with notifications off for good | Android's notification settings for the app. |
 | `release.open` | none | View release, in the page's message bar | Open `UpdateCheck.RELEASES_PAGE`, a fixed address, by `openLink`. |
 
@@ -226,7 +233,8 @@ JSON and types it doesn't know; the shell must do the same.
 | `pick.done` | `id`, `outcome` (`picked`, `canceled`, `failed`); for a picked Save as `token`, `uri`, `name`, `place` | How a dialog the page asked for ended (section 8.12) |
 | `file.resumed` | `id`, `token` (`""` for none), `name`, `place` | The answer to `file.resume` (section 8.13) |
 | `update.result` | `outcome` (`available`, `latest`, `none`, `offline`, `failed`), `version`, `shortMs`, `longMs` | A check's answer, with the message bar's times from Android's accessibility settings |
-| `update.state` | `weekly` (`"true"`/`"false"`), `notifications` (`on`, `ask`, `off`) | How the switch and notifications stand; also sent on every resume |
+| `update.state` | `weekly` (`"true"`/`"false"`), `notifications` (`on`, `ask`, `off`), `askOwed` (`"true"`/`"false"`) | How the switch and notifications stand; also sent on every resume |
+| `text.scale` | `scale` (the system font scale, `"1.3"`) | At ready and after every configuration change | The page sets `--xb-font-scale`, which sizes its own text, never Excalidraw's |
 | `writeback.done` | `token`; `ok`: `"true"` or `"false"`; when not ok, `damaged`: `"true"` or `"false"` | A save back finished (section 8) |
 | `ask.done` | `id`; `yes`: `"true"` or `"false"` | The person answered a question |
 

@@ -2,7 +2,7 @@
 
 <!-- Written by tools/notices.py (build.sh runs it). Don't edit by hand. -->
 
-Excalibook 0.2.0 is Excalidraw's editor (@excalidraw/excalidraw) in an Android app. Excalibook's own code is under the MIT License (LICENSE). Every part it contains keeps its own license, all of them permissive (MIT, ISC, BSD, Apache 2.0, CC0, OFL for fonts), listed below with their copyright holders and sources. The app shows the same list under Settings, Open-source notices.
+Excalibook 0.2.1 is Excalidraw's editor (@excalidraw/excalidraw) in an Android app. Excalibook's own code is under the MIT License (LICENSE). Every part it contains keeps its own license, all of them permissive (MIT, ISC, BSD, Apache 2.0, CC0, OFL for fonts), listed below with their copyright holders and sources. The app shows the same list under Settings, Open-source notices.
 
 ## Fonts
 

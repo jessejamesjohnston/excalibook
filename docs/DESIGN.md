@@ -30,7 +30,7 @@ app adds the parts the component leaves to its host:
 
 ## Network: none for the page, enforced four ways; one request for the shell
 
-The APK holds INTERNET, POST_NOTIFICATIONS and RECEIVE_BOOT_COMPLETED for the update check
+The APK holds INTERNET, POST_NOTIFICATIONS, RECEIVE_BOOT_COMPLETED and ACCESS_NETWORK_STATE for the update check
 (Settings, About; app-standard rule 35) and no other permission (`tools/apk_check.py`). The check
 is the shell's: `UpdateCheck` makes one GET to GitHub's latest-release address for this repo,
 `Updates` and `UpdateJob` keep the opt-in weekly schedule and its notification, and the page only
@@ -221,7 +221,9 @@ with Excalibook's own notice and license first.
   font size would scale only the text and not Excalidraw's fixed-size
   layout (at 200% the toolbar's hints, the welcome screen and the zoom
   controls overlap). Display size scales everything evenly and works; the
-  README states the exception.
+  README states the exception. The app's own text (Settings, notices, the
+  startup notice, the message bar) follows the font size: the shell sends
+  it (`text.scale`) and app.css multiplies those sizes by `--xb-font-scale`.
 - `window.confirm`/`alert` are AlertDialogs, without WebView's
   "The page at … says" heading.
 - If the renderer dies (a huge drawing), the WebView is replaced and the
