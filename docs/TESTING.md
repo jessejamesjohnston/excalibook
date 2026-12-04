@@ -93,6 +93,11 @@ files under `/sdcard` as Android user 0, and its link check asks for user 0's
 browser (`tools/e2e.py`). A Googlebook runs the app as Android user 10, so
 five checks fail there for harness reasons, not app reasons.
 
+Android's WebView fills in a control's checked state (`checkable`, `checked`) only while a
+screen reader such as TalkBack runs. With none running, `uiautomator dump` shows
+`checkable="false" checked="false"` for every checkbox and switch in the page, whatever its
+state, so check the weekly switch's state with TalkBack on.
+
 | Check | What it proves |
 |---|---|
 | boot | Excalidraw is up, the channel to Android exists; reports whether File System Access is on |

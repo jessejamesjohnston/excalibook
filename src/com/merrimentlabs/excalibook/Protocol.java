@@ -60,6 +60,8 @@ final class Protocol {
   static final String UPDATE_STATE = "update.state";
   /** The system font scale ("1.3"), for the app's own text; Excalidraw's keeps its size. */
   static final String TEXT_SCALE = "text.scale";
+  /** The system's layout direction ("rtl" or "ltr"), for the app's own UI; Excalidraw's keeps its own. */
+  static final String LAYOUT_DIR = "layout.dir";
 
   /** The largest binary message either side sends: 4 MiB. */
   static final int CHUNK_BYTES = 4 << 20;

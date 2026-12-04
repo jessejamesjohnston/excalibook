@@ -45,6 +45,7 @@ export const PROTOCOL = {
   updateResult: "update.result",
   updateState: "update.state",
   textScale: "text.scale",
+  layoutDir: "layout.dir",
   notifyAsk: "notify.ask",
   notifyNotNow: "notify.notnow",
   notifySettings: "notify.settings",
@@ -165,6 +166,9 @@ function onMessage(e: MessageEvent) {
       break;
     case PROTOCOL.textScale:
       applyTextScale(m.scale);
+      break;
+    case PROTOCOL.layoutDir:
+      applyLayoutDir(m.dir);
       break;
     case PROTOCOL.updateState:
       updateListeners.state?.({
@@ -341,6 +345,14 @@ export function applyTextScale(v: unknown): void {
   const n = Number(str(v));
   if (str(v) === "" || !Number.isFinite(n)) return;
   document.documentElement.style.setProperty("--xb-font-scale", String(Math.min(3, Math.max(0.5, n))));
+}
+
+/**
+ * The system's layout direction for the app's own UI: app.css lays out Settings and the startup
+ * notice right to left under data-xb-dir="rtl". Excalidraw's editor keeps its own direction.
+ */
+export function applyLayoutDir(v: unknown): void {
+  document.documentElement.dataset.xbDir = str(v) === "rtl" ? "rtl" : "ltr";
 }
 
 // ---- Updates (Settings, About; app-standard rule 35) ------------------------------------------

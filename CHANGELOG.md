@@ -27,6 +27,12 @@ Settings' Check for updates row now behaves as in the other Merriment Labs apps:
 - Settings, its notices, the startup notice and the message bar follow Android's font size.
   Excalidraw's editor keeps its size.
 - The weekly switch tells TalkBack whether it is on or off.
+- With the message bar showing, its buttons are the next stops after Check for updates when you
+  move with Tab, before the switch. Closing the bar from the keyboard puts you back on the row.
+- With a right-to-left system language, Settings, its notices, the startup notice and the message
+  bar are laid out right to left. Excalidraw's editor keeps its own layout.
+- After a single Don't allow, or when notifications were allowed and later taken back, the note
+  offers Allow notifications. It offers Open Settings only once Android won't ask again.
 - The message bar stays 6 seconds, or 10 with View release, or longer when Android's "time to
   take action" setting asks for it.
 

@@ -179,6 +179,25 @@ describe("window state the app follows", () => {
     expect(scale()).toBe("1");
   });
 
+  test("the system's layout direction reaches the app's own UI; anything but rtl is ltr", () => {
+    app.say({ type: "layout.dir", dir: "rtl" });
+    expect(document.documentElement.dataset.xbDir).toBe("rtl");
+    app.say({ type: "layout.dir", dir: "sideways" });
+    expect(document.documentElement.dataset.xbDir).toBe("ltr");
+    app.say({ type: "layout.dir", dir: "rtl" });
+    app.say({ type: "layout.dir", dir: "ltr" });
+    expect(document.documentElement.dataset.xbDir).toBe("ltr");
+  });
+
+  test("app.css mirrors for right to left: logical spacing only, with the arrows and the thumb flipped", () => {
+    // Physical sides only where they are symmetric (left and right together) or Excalidraw's own.
+    const physical = css.match(/(padding|margin)-(left|right):[^;]*;|text-align: (left|right);/g) ?? [];
+    expect(physical).toEqual([]);
+    expect(css).toMatch(/:root\[data-xb-dir="rtl"\] :is\(\.xb-page, \.xb-notice\) \{\s*direction: rtl;\s*--xb-flip: -1;/);
+    for (const icon of ["arrow_back", "chevron_right", "open_in_new"]) expect(css).toContain(`[data-icon="${icon}"]`);
+    expect(css.match(/translateX\(calc\(-?10px \* var\(--xb-flip, 1\)\)\)/g)).toHaveLength(2);
+  });
+
   test("every text size in app.css follows the font scale (only the app's own UI is styled there)", () => {
     const sizes = css.match(/(font-size|line-height|font):[^;]*;/g) ?? [];
     const fixed = sizes.filter((d) => /\d(px|rem)/.test(d) && !/var\(--xb-font-scale, 1\)/.test(d));

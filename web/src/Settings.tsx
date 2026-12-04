@@ -7,7 +7,7 @@
 // app open the browser or a new email (outbound.ts takes their clicks).
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from "react";
 import { Icon } from "./icons";
-import { MessageBar, type BarMessage } from "./MessageBar";
+import { type BarMessage } from "./MessageBar";
 import { UpdatesRow } from "./UpdatesRow";
 import type { UpdatesChannel } from "./android";
 import { holdFocus } from "./modal";
@@ -95,7 +95,9 @@ export function Settings({ onClose, dark, back, load = loadNotices, updates }: {
           </button>
           <h1 id="xb-page-title">{title}</h1>
         </div>
-        {view.page === "settings" && <About rows={aboutRows()} onOpen={openRow} onAnswer={setBar} updates={updates} />}
+        {view.page === "settings" && (
+          <About rows={aboutRows()} onOpen={openRow} onAnswer={setBar} bar={bar} onDismissBar={dismissBar} updates={updates} />
+        )}
         {view.page === "notices" && (notices === "failed"
           ? <p className="xb-body">{strings.noticesLoadFailed}</p>
           : notices && <NoticeList notices={notices} onOpen={(n) => setView({ page: "text", notice: n, from: "notices" })} />)}
@@ -106,15 +108,16 @@ export function Settings({ onClose, dark, back, load = loadNotices, updates }: {
           </div>
         )}
       </div>
-      <MessageBar message={bar} onDismiss={dismissBar} />
     </div>
   );
 }
 
-function About({ rows, onOpen, onAnswer, updates }: {
+function About({ rows, onOpen, onAnswer, bar, onDismissBar, updates }: {
   rows: AboutRow[];
   onOpen: (row: AboutRow) => void;
   onAnswer: (m: BarMessage) => void;
+  bar: BarMessage | null;
+  onDismissBar: () => void;
   updates?: UpdatesChannel;
 }) {
   return (
@@ -131,7 +134,7 @@ function About({ rows, onOpen, onAnswer, updates }: {
         {rows.map((row) => (
           <li key={row.id}>
             {row.kind === "updates"
-              ? <UpdatesRow onAnswer={onAnswer} channel={updates} />
+              ? <UpdatesRow onAnswer={onAnswer} bar={bar} onDismissBar={onDismissBar} channel={updates} />
               : row.kind === "browser" || row.kind === "email"
               ? <a className="xb-row" href={row.href} aria-label={rowLabel(row)} data-row={row.id} onKeyDown={spaceClicks}><RowContent row={row} /></a>
               : <button className="xb-row" onClick={() => onOpen(row)} aria-label={rowLabel(row)} data-row={row.id}><RowContent row={row} /></button>}

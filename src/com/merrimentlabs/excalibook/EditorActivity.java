@@ -150,9 +150,14 @@ public final class EditorActivity extends Activity implements Bridge.Handler, Ga
     sendTextScale(page);
   }
 
-  /** The system font scale, which the page applies to its own text (Settings, notices, the bar). */
+  /**
+   * The system font scale and layout direction, which the page applies to its own UI (Settings,
+   * notices, the bar), never to Excalidraw's editor.
+   */
   private void sendTextScale(Page page) {
     page.send(Protocol.TEXT_SCALE, "scale", Float.toString(getResources().getConfiguration().fontScale));
+    boolean rtl = getResources().getConfiguration().getLayoutDirection() == android.view.View.LAYOUT_DIRECTION_RTL;
+    page.send(Protocol.LAYOUT_DIR, "dir", rtl ? "rtl" : "ltr");
   }
 
   @Override
@@ -354,8 +359,10 @@ public final class EditorActivity extends Activity implements Bridge.Handler, Ga
   @Override
   public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
     super.onRequestPermissionsResult(requestCode, permissions, results);
+    if (requestCode != ASK_NOTIFICATIONS) return;
+    Updates.recordAnswer(this, results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED);
     Page page = host.current();
-    if (requestCode == ASK_NOTIFICATIONS && page != null) sendUpdateState(page);
+    if (page != null) sendUpdateState(page);
   }
 
   @Override

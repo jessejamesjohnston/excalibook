@@ -5,7 +5,7 @@
 // recommended time, which the shell reads from the person's "time to take action" setting
 // (the house's 6 s, or with an action 10 s, when it sends none). It waits while a control
 // in it has focus. A new message replaces the one showing.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Icon } from "./icons";
 import { strings } from "./strings";
 
@@ -21,8 +21,19 @@ export function barMessage(text: string, action?: string, onAction?: () => void,
   return { text, action, onAction, timeout, id: ++ids };
 }
 
-export function MessageBar({ message, onDismiss }: { message: BarMessage | null; onDismiss: () => void }) {
+export function MessageBar({ message, onDismiss, returnFocus }: {
+  message: BarMessage | null;
+  onDismiss: () => void;
+  /** Where focus goes when the bar closes while one of its buttons has focus. */
+  returnFocus?: () => void;
+}) {
   const [focused, setFocused] = useState(false);
+  const barRef = useRef<HTMLDivElement>(null);
+  const close = () => {
+    const hadFocus = !!barRef.current?.contains(document.activeElement);
+    onDismiss();
+    if (hadFocus) returnFocus?.();
+  };
   useEffect(() => setFocused(false), [message?.id]);
   useEffect(() => {
     if (!message || focused) return;
@@ -32,7 +43,7 @@ export function MessageBar({ message, onDismiss }: { message: BarMessage | null;
   return (
     <div className="xb-barslot" role="status" aria-live="polite">
       {message && (
-        <div className="xb-bar" key={message.id}
+        <div className="xb-bar" key={message.id} ref={barRef}
           onFocus={() => setFocused(true)}
           onBlur={(e) => {
             if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocused(false);
@@ -41,10 +52,10 @@ export function MessageBar({ message, onDismiss }: { message: BarMessage | null;
           {message.action && message.onAction && (
             <button className="xb-bar__action" onClick={() => {
               message.onAction!();
-              onDismiss();
+              close();
             }}>{message.action}</button>
           )}
-          <button className="xb-iconbutton" onClick={onDismiss} aria-label={strings.close}>
+          <button className="xb-iconbutton" onClick={close} aria-label={strings.close}>
             <Icon name="close" />
           </button>
         </div>

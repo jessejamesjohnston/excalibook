@@ -26,6 +26,7 @@
     "updateResult": "update.result",
     "updateState": "update.state",
     "textScale": "text.scale",
+    "layoutDir": "layout.dir",
     "notifyAsk": "notify.ask",
     "notifyNotNow": "notify.notnow",
     "notifySettings": "notify.settings",

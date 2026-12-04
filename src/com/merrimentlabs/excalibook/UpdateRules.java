@@ -120,13 +120,25 @@ final class UpdateRules {
   }
 
   /**
-   * Android asks unless the permission is granted, or the person refused it for good: asked
-   * before, and Android no longer offers to ask (no rationale). The app's minimum API is 37, so
-   * the question always exists.
+   * Android asks unless the permission is granted, or the person refused it for good (recorded
+   * from Android's answer, {@link #refusedForGood}) and Android no longer offers to ask. Having
+   * asked once is not enough: a single refusal, or a permission taken back later in Android's
+   * Settings or by Android for an unused app, still lets Android ask. The app's minimum API is
+   * 37, so the question always exists.
    */
-  static Notifications notifications(boolean granted, boolean enabled, boolean askedBefore, boolean rationale) {
+  static Notifications notifications(boolean granted, boolean enabled, boolean refusedForGood, boolean rationale) {
     if (granted) return enabled ? Notifications.ON : Notifications.OFF;
-    return !askedBefore || rationale ? Notifications.ASK : Notifications.OFF;
+    return refusedForGood && !rationale ? Notifications.OFF : Notifications.ASK;
+  }
+
+  /**
+   * Whether Android's answer to the question means refused for good: not granted, Android no longer
+   * offers a rationale, and either it offered one just before (the second "Don't allow") or the
+   * app had asked before (Android answered without showing anything, since the refusal already
+   * stood). A first question dismissed without an answer is not a refusal for good.
+   */
+  static boolean refusedForGood(boolean granted, boolean askedBefore, boolean rationaleBefore, boolean rationaleAfter) {
+    return !granted && !rationaleAfter && (rationaleBefore || askedBefore);
   }
 
   /**

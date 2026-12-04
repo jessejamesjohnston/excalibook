@@ -38,6 +38,12 @@ final class Updates {
   private static final String WEEKLY = "weekly";
   private static final String LAST_ANNOUNCED = "last_announced";
   private static final String ASKED = "notifications.asked";
+  /** Refused for good, as recorded from Android's answer to the question (UpdateRules.refusedForGood). */
+  private static final String REFUSED = "notifications.refused";
+  /** Whether Android offered a rationale just before the question, kept until its answer. */
+  private static final String RATIONALE_BEFORE = "notifications.rationale_before";
+  /** Whether the app had asked before this question, kept until its answer. */
+  private static final String ASKED_BEFORE = "notifications.asked_before";
   /** Not now or Continue chosen since the switch was last turned on. */
   private static final String ANSWERED = "notifications.answered";
 
@@ -185,8 +191,10 @@ final class Updates {
   static UpdateRules.Notifications notifications(Activity activity) {
     NotificationManager manager = activity.getSystemService(NotificationManager.class);
     boolean granted = activity.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED;
+    // Granted since (in Android's Settings): a refusal recorded earlier no longer holds.
+    if (granted && prefs(activity).getBoolean(REFUSED, false)) prefs(activity).edit().putBoolean(REFUSED, false).apply();
     return UpdateRules.notifications(granted, manager != null && manager.areNotificationsEnabled(),
-        prefs(activity).getBoolean(ASKED, false),
+        prefs(activity).getBoolean(REFUSED, false),
         activity.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS));
   }
 
@@ -200,8 +208,25 @@ final class Updates {
     prefs(context).edit().putBoolean(ANSWERED, true).apply();
   }
 
-  /** Records that the app asked, just before it does, so a refusal for good can be told apart. */
-  static void recordAsked(Context context) {
-    prefs(context).edit().putBoolean(ASKED, true).apply();
+  /**
+   * Records, just before the app asks, whether it had asked before and whether Android offered a
+   * rationale, so the answer can tell a refusal for good from a single one.
+   */
+  static void recordAsked(Activity activity) {
+    SharedPreferences p = prefs(activity);
+    p.edit()
+        .putBoolean(ASKED_BEFORE, p.getBoolean(ASKED, false))
+        .putBoolean(RATIONALE_BEFORE, activity.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS))
+        .putBoolean(ASKED, true)
+        .apply();
+  }
+
+  /** Records Android's answer to the question: refused for good, or not (UpdateRules.refusedForGood). */
+  static void recordAnswer(Activity activity, boolean granted) {
+    SharedPreferences p = prefs(activity);
+    boolean refused = UpdateRules.refusedForGood(granted, p.getBoolean(ASKED_BEFORE, false),
+        p.getBoolean(RATIONALE_BEFORE, false),
+        activity.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS));
+    p.edit().putBoolean(REFUSED, refused).apply();
   }
 }

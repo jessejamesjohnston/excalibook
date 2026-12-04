@@ -19,7 +19,7 @@
 import { useEffect, useRef, useState } from "react";
 import { updates as shell, type UpdateAnswer, type UpdatesChannel, type UpdateState } from "./android";
 import { Icon } from "./icons";
-import { barMessage, type BarMessage } from "./MessageBar";
+import { barMessage, MessageBar, type BarMessage } from "./MessageBar";
 import { strings } from "./strings";
 
 /** The bar's message for a check's answer. */
@@ -39,7 +39,14 @@ export function answerMessage(a: UpdateAnswer, openRelease: () => void): BarMess
   }
 }
 
-export function UpdatesRow({ onAnswer, channel = shell }: { onAnswer: (m: BarMessage) => void; channel?: UpdatesChannel }) {
+export function UpdatesRow({ onAnswer, bar = null, onDismissBar = () => {}, channel = shell }: {
+  onAnswer: (m: BarMessage) => void;
+  /** The message bar's message; the bar sits right after the row in the document (see below). */
+  bar?: BarMessage | null;
+  onDismissBar?: () => void;
+  channel?: UpdatesChannel;
+}) {
+  const rowButton = useRef<HTMLButtonElement>(null);
   const [state, setState] = useState<UpdateState>({ weekly: false, notifications: "on" });
   const [checking, setChecking] = useState(false);
   const [asking, setAsking] = useState(false);
@@ -79,13 +86,18 @@ export function UpdatesRow({ onAnswer, channel = shell }: { onAnswer: (m: BarMes
   return (
     <>
       <div className="xb-tworow">
-        <button className="xb-row xb-row--main" onClick={check} aria-label={`${strings.updateCheck}, ${line}`} data-row="updates">
+        <button ref={rowButton} className="xb-row xb-row--main" onClick={check} aria-label={`${strings.updateCheck}, ${line}`} data-row="updates">
           <Icon name="system_update" />
           <span className="xb-rowtext">
             <span className="xb-title">{strings.updateCheck}</span>
             <span className="xb-supporting" aria-live="polite">{line}</span>
           </span>
         </button>
+        {/* The bar is drawn at the bottom of the window (position: fixed), but sits here in the
+            document, so its buttons are the next Tab stops after the row that answered, before
+            the switch. It never takes focus itself; if it closes while one of its buttons has
+            focus, focus goes back to the row. */}
+        <MessageBar message={bar} onDismiss={onDismissBar} returnFocus={() => rowButton.current?.focus()} />
         <span className="xb-divider" aria-hidden="true" />
         {/* A native checkbox with the switch role, so Android's accessibility reads its on or off
             state; Space toggles it natively, and Enter does too, as on the button it replaced. */}

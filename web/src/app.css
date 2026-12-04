@@ -65,8 +65,7 @@ body {
 }
 @media (max-width: 599px) {
   .xb-column {
-    padding-left: 16px;
-    padding-right: 16px;
+    padding-inline: 16px;
   }
 }
 .xb-topbar {
@@ -151,9 +150,9 @@ body {
   flex: none;
 }
 .xb-row {
-  padding-right: 8px;
+  padding-inline-end: 8px;
   font: inherit;
-  text-align: left;
+  text-align: start;
   color: inherit;
   text-decoration: none;
   background: transparent;
@@ -237,18 +236,18 @@ body {
 .xb-tworow {
   display: flex;
   align-items: center;
-  padding-right: 8px;
+  padding-inline-end: 8px;
 }
 .xb-row--main {
   flex: 1;
   min-width: 0;
-  padding-right: 12px;
+  padding-inline-end: 12px;
 }
 .xb-divider {
   flex: none;
   width: 1px;
   height: 32px;
-  margin-right: 12px;
+  margin-inline-end: 12px;
   background: var(--xb-outline);
 }
 .xb-switch {
@@ -279,7 +278,7 @@ body {
   height: 16px;
   border-radius: 8px;
   background: var(--xb-muted);
-  transform: translateX(-10px);
+  transform: translateX(calc(-10px * var(--xb-flip, 1)));
   transition: transform 0.15s;
 }
 .xb-switch {
@@ -308,7 +307,7 @@ body {
   height: 24px;
   border-radius: 12px;
   background: var(--xb-on-accent);
-  transform: translateX(10px);
+  transform: translateX(calc(10px * var(--xb-flip, 1)));
 }
 @media (prefers-reduced-motion: reduce) {
   .xb-switch__thumb {
@@ -317,7 +316,8 @@ body {
 }
 /* The sentence before Android's notification question, under the row, with its action row. */
 .xb-ask {
-  padding: 0 16px 8px 56px;
+  padding: 0 16px 8px;
+  padding-inline-start: 56px;
 }
 .xb-actions {
   display: flex;
@@ -331,7 +331,8 @@ body {
   align-items: center;
   gap: 8px;
   margin: 0 16px 12px;
-  padding: 4px 4px 4px 16px;
+  padding: 4px;
+  padding-inline-start: 16px;
   border-radius: 12px;
   background: var(--xb-page);
 }
@@ -357,6 +358,18 @@ body {
   background: var(--xb-accent);
   color: var(--xb-on-accent);
 }
+/* Right-to-left: the app's own UI (Settings with its notices and bar, the startup notice) follows
+   the system's layout direction, which the shell sends (layout.dir); Excalidraw's editor keeps
+   its own. Spacing above uses logical properties; the switch's thumb and the arrows that point
+   along the line (back, chevron, open in browser) mirror. */
+:root[data-xb-dir="rtl"] :is(.xb-page, .xb-notice) {
+  direction: rtl;
+  --xb-flip: -1;
+}
+:root[data-xb-dir="rtl"] :is(.xb-page, .xb-notice) :is([data-icon="arrow_back"], [data-icon="chevron_right"], [data-icon="open_in_new"]) {
+  transform: scaleX(-1);
+}
+
 /* The message bar: inverse colors, pinned to the window's bottom edge in the page's column. */
 .xb-barslot {
   position: fixed;
@@ -374,8 +387,7 @@ body {
 }
 @media (max-width: 599px) {
   .xb-barslot {
-    padding-left: 16px;
-    padding-right: 16px;
+    padding-inline: 16px;
   }
 }
 .xb-bar {
@@ -383,7 +395,8 @@ body {
   align-items: center;
   gap: 4px;
   min-height: 48px;
-  padding: 0 4px 0 16px;
+  padding: 0;
+  padding-inline: 16px 4px;
   border-radius: 12px;
   background: var(--xb-text);
   color: var(--xb-page);

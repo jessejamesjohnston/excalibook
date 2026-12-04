@@ -129,7 +129,32 @@ describe("the row and the switch", () => {
   test("the row, the divider and the switch sit in one line, the switch last", async () => {
     await open();
     const two = row().parentElement!;
-    expect([...two.children].map((c) => c.className)).toEqual(["xb-row xb-row--main", "xb-divider", "xb-switch"]);
+    expect([...two.children].map((c) => c.className)).toEqual(["xb-row xb-row--main", "xb-barslot", "xb-divider", "xb-switch"]);
+  });
+
+  test("with the bar showing, its buttons are the next Tab stops after the row, before the switch and the rows below", async () => {
+    const shell = await open();
+    await act(async () => row().focus());
+    await shell.answer({ outcome: "available", version: "0.3.0" });
+    expect(document.activeElement).toBe(row()); // the bar never takes focus
+    const stops = [...slot.querySelectorAll<HTMLElement>("button, a[href], input")];
+    const at = stops.indexOf(row());
+    expect(stops.slice(at, at + 4).map((e) => e.getAttribute("aria-label") ?? e.textContent)).toEqual(
+      ["Check for updates, Select to check now. The switch checks weekly.", "View release", "Close", "Check weekly"]);
+  });
+
+  test("closing the bar from one of its buttons puts focus back on the row", async () => {
+    const shell = await open();
+    await shell.answer({ outcome: "latest", version: "" });
+    const close = slot.querySelector<HTMLButtonElement>('.xb-bar [aria-label="Close"]')!;
+    await act(async () => close.focus());
+    await act(async () => close.click());
+    expect(bar()).toBeNull();
+    expect(document.activeElement).toBe(row());
+    await shell.answer({ outcome: "available", version: "0.3.0" });
+    await act(async () => button("View release")!.focus());
+    await act(async () => button("View release")!.click());
+    expect(document.activeElement).toBe(row());
   });
 });
 

@@ -218,7 +218,7 @@ JSON and types it doesn't know; the shell must do the same.
 | `update.query` | none | Settings opened | Answer `update.state`. |
 | `notify.ask` | none | Continue, after the page's sentence about notifications, or the note's Allow notifications | Record the sentence answered; Android's question, only if it would ask; the answer, as `update.state`. |
 | `notify.notnow` | none | Not now, on that sentence | Record the sentence answered until the switch is turned on again; answer `update.state`. |
-| `notify.settings` | none | Open Settings, with notifications off for good | Android's notification settings for the app. |
+| `notify.settings` | none | Open Settings, with notifications off for good (refused for good is recorded from Android's answer, `UpdateRules.refusedForGood`) | Android's notification settings for the app. |
 | `release.open` | none | View release, in the page's message bar | Open `UpdateCheck.RELEASES_PAGE`, a fixed address, by `openLink`. |
 
 ### From the shell to the page
@@ -235,6 +235,7 @@ JSON and types it doesn't know; the shell must do the same.
 | `update.result` | `outcome` (`available`, `latest`, `none`, `offline`, `failed`), `version`, `shortMs`, `longMs` | A check's answer, with the message bar's times from Android's accessibility settings |
 | `update.state` | `weekly` (`"true"`/`"false"`), `notifications` (`on`, `ask`, `off`), `askOwed` (`"true"`/`"false"`) | How the switch and notifications stand; also sent on every resume |
 | `text.scale` | `scale` (the system font scale, `"1.3"`) | At ready and after every configuration change | The page sets `--xb-font-scale`, which sizes its own text, never Excalidraw's |
+| `layout.dir` | `dir` (`rtl` or `ltr`) | With `text.scale` | The page sets `data-xb-dir`; its own UI (Settings, the startup notice) lays out right to left under `rtl`, never Excalidraw's editor |
 | `writeback.done` | `token`; `ok`: `"true"` or `"false"`; when not ok, `damaged`: `"true"` or `"false"` | A save back finished (section 8) |
 | `ask.done` | `id`; `yes`: `"true"` or `"false"` | The person answered a question |
 

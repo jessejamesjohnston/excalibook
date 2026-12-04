@@ -78,6 +78,24 @@ final class UpdateRulesTest {
     Check.equal(Notifications.OFF, UpdateRules.notifications(false, false, true, false), "refused for good");
   }
 
+  public static void aSingleRefusalStillLetsAndroidAsk() {
+    // First question, Don't allow: Android now offers a rationale, so it would ask again.
+    boolean once = UpdateRules.refusedForGood(false, false, false, true);
+    Check.that(!once, "one refusal isn't for good");
+    Check.equal(Notifications.ASK, UpdateRules.notifications(false, false, once, true), "one refusal: Allow notifications");
+    // Second question, Don't allow: the rationale is gone.
+    Check.that(UpdateRules.refusedForGood(false, true, true, false), "the second refusal is for good");
+    // A question dismissed the first time: no rationale before or after, but nothing refused.
+    Check.that(!UpdateRules.refusedForGood(false, false, false, false), "a first question dismissed isn't a refusal");
+    // Asked before, already refused for good: Android answers at once; the next state is Open Settings.
+    Check.that(UpdateRules.refusedForGood(false, true, false, false), "an answer with no dialog, after asking before, is for good");
+    Check.that(!UpdateRules.refusedForGood(true, true, true, false), "granted is never refused");
+    // Asked once and allowed, then the permission was taken back: no refusal recorded, no rationale.
+    Check.equal(Notifications.ASK, UpdateRules.notifications(false, true, false, false),
+        "taken back after allowing: Android would still ask, so Allow notifications, not Open Settings");
+    Check.equal(Notifications.OFF, UpdateRules.notifications(false, true, true, false), "refused for good: Open Settings");
+  }
+
   public static void afterOneRefusalOrNotNowTheNoteCanStillAsk() {
     // Continue, then Don't allow once: asked before, and Android still offers to ask.
     Notifications refusedOnce = UpdateRules.notifications(false, false, true, true);
