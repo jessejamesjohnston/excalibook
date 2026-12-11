@@ -8,7 +8,8 @@ permissive license or without its license text.
       --markdown THIRD_PARTY_NOTICES.md --json build/assets/web/licenses.json
 
 What counts as bundled: every npm package with a module in the page build (Vite writes the list,
-web/vite.config.ts), every font folder in the app's assets and every font file Vite emitted, and
+web/vite.config.ts), the packages Excalidraw's bundle carries inside its own files
+(INSIDE_EXCALIDRAW), every font folder in the app's assets and every font file Vite emitted, and
 AndroidX WebKit, the one library in the dex. Each needs an allowed license (an SPDX expression
 whose every AND part, and at least one OR part, is allowed) and a license text: the package's own
 LICENSE file, else licenses/texts/. The outputs are THIRD_PARTY_NOTICES.md and the in-app notices
@@ -33,6 +34,18 @@ TEXT_FOR = {
     "react-remove-scroll-bar": "react-remove-scroll-bar.txt",
 }
 SCOPE_TEXT_FOR = {"@radix-ui": "radix-ui--primitives.txt"}  # one monorepo, one license
+# Code Excalidraw's published bundle carries inside its own files, which a list made from the page's
+# npm modules can't see: the WebAssembly modules of its font subsetting (used when an export embeds
+# fonts), each copied from another package's release. Excalidraw's build writes a banner before each
+# one that names the package and its version, and the banner ships in the page's scripts. The gate
+# reads those banners: a package named there and not here, or here and not there, fails the build,
+# so an Excalidraw update that changes what it carries can't pass unnoticed. Each entry is the
+# license the package declares and the file in licenses/texts/ holding its release's LICENSE.
+INSIDE_EXCALIDRAW = {
+    "fonteditor-core": ("MIT", "fonteditor-core.txt"),
+    "harfbuzzjs": ("MIT", "harfbuzzjs.txt"),
+}
+BANNER = re.compile(r'taken from the package "([^"]+)"')
 MIT_TEMPLATE = """MIT License
 
 {copyright}
@@ -157,6 +170,31 @@ def libraries(modules_file, node_modules, problems):
     return found
 
 
+def inside_excalidraw(page_assets, problems):
+    """The packages the page's scripts say they carry (INSIDE_EXCALIDRAW), keyed and valued like
+    libraries(): the version is the one the banner names."""
+    found, named = {}, set()
+    for script in sorted(Path(page_assets).glob("*.js")):
+        text = script.read_text(errors="replace")
+        for m in BANNER.finditer(text):
+            name = m.group(1)
+            named.add(name)
+            # The version is looked for in the banner's own comment, never in the next one.
+            version = re.search(r"@version (\S+)", text[m.end():max(text.find("*/", m.end()), m.end())])
+            if name not in INSIDE_EXCALIDRAW or not version:
+                problems.append(f"{script.name} carries {name}: it isn't in INSIDE_EXCALIDRAW, or its banner "
+                                "names no version")
+                continue
+            lic, file = INSIDE_EXCALIDRAW[name]
+            if not allowed(lic):
+                problems.append(f"{name}: license {lic!r} isn't on the allowed list")
+                continue
+            found[(name, version.group(1))] = (lic, (TEXTS / file).read_text())
+    for name in sorted(set(INSIDE_EXCALIDRAW) - named):
+        problems.append(f"{name}: listed in INSIDE_EXCALIDRAW, but no script of the page names it")
+    return found
+
+
 def fonts(fonts_dir, page_assets, problems):
     inventory = {k: v for k, v in json.loads((ROOT / "licenses" / "fonts.json").read_text()).items()
                  if not k.startswith("_")}
@@ -246,12 +284,16 @@ def main():
         sys.exit("notices.py: licenses/texts/Apache-2.0.txt (AndroidX WebKit's license) is missing")
     problems = []
     libs = libraries(args.modules, args.node_modules, problems)
+    packages = len(libs)
+    inside = inside_excalidraw(args.page_assets, problems)
+    libs.update(inside)
     font_list = fonts(args.fonts_dir, args.page_assets, problems)
     if problems:
         sys.exit("notices.py: the license gate failed:\n  " + "\n  ".join(problems))
     Path(args.markdown).write_text(markdown(args.version, font_list, libs, args.webkit_aar_version))
     Path(args.json).write_text(notices(args.version, font_list, libs, args.webkit_aar_version))
-    print(f"licenses: {len(libs)} npm packages, {len(font_list)} font families, AndroidX WebKit")
+    print(f"licenses: {packages} npm packages, {len(inside)} more inside Excalidraw's bundle, "
+          f"{len(font_list)} font families, AndroidX WebKit")
 
 
 if __name__ == "__main__":

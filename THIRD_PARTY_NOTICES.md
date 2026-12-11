@@ -109,10 +109,12 @@ Excalibook 0.2.1 is Excalidraw's editor (@excalidraw/excalidraw) in an Android a
 | es-toolkit | 1.52.0 | MIT |
 | es6-promise-pool | 2.5.0 | MIT |
 | fastdom | 1.0.12 | MIT |
+| fonteditor-core | 2.4.0 | MIT |
 | fractional-indexing | 3.2.0 | CC0-1.0 |
 | fuzzy | 0.1.3 | MIT |
 | get-nonce | 1.0.1 | MIT |
 | hachure-fill | 0.5.2 | MIT |
+| harfbuzzjs | 0.3.6 | MIT |
 | image-blob-reduce | 3.0.1 | MIT |
 | internmap | 2.0.3 | ISC |
 | jotai | 2.11.0 | MIT |
