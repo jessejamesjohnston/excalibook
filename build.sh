@@ -127,9 +127,10 @@ page_tests() {
 JT=$OUT/jvm-tests
 jvm_tests() {
   rm -rf $JT && mkdir -p $JT
-  # The classes that decide on plain strings and bytes, with no Android class in them.
+  # The classes that decide on plain strings and bytes, with no Android class in them, and the file
+  # thread (Jobs, with the log it writes to), whose three Android classes test/java/android stands in for.
   local c pure=()
-  for c in Routes LogText LogValue CanvasColor TokenTable Upload BoundedRead Protocol FileRules PickLedger UpdateCheck UpdateRules PageGuards; do
+  for c in Routes LogText LogValue CanvasColor TokenTable Upload BoundedRead Protocol FileRules PickLedger UpdateCheck UpdateRules PageGuards Jobs AppLog; do
     pure+=(src/com/merrimentlabs/excalibook/$c.java)
   done
   javac --release 17 -Xlint:all -Werror -proc:none -encoding UTF-8 -d $JT "${pure[@]}" \
