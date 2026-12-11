@@ -96,18 +96,17 @@ insert it as hand-drawn shapes you can keep editing.
 - **Dark mode follows the system,** unless you've picked the other theme yourself, also after a
   restart.
 
-### Accessibility, and two limits
+### Accessibility, and its limits
 
 The menu, the toolbar and the dialogs are reachable by keyboard, the menu's arrow keys work, and
 dialogs close on Escape. Excalibook's own Settings page (the gear, or Ctrl+comma) and the notice
 at startup keep the keyboard inside them until they close, with a visible focus ring; on Settings,
-Escape and Back go back one page. Three things work differently
+Escape and Back go back one page. Four things work differently
 from most apps, all for the same reason: the editor is Excalidraw's canvas and its own fixed
 layout.
 
 - **Focus ring.** Tab also passes through two stops that show no ring, the page itself and the
   editor's container: that is Excalidraw's own Tab order.
-
 - **Right-to-left languages.** With a right-to-left system language, Excalibook's own screens
   (Settings, its notices, the startup notice, the message at the bottom of Settings) are laid out
   right to left. Excalidraw's editor keeps its own layout.
