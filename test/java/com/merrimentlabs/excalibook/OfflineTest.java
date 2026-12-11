@@ -135,6 +135,19 @@ final class OfflineTest {
     }
   }
 
+  /**
+   * The repository is written three times: the page's Source code row (web/src/links.ts) and the
+   * shell's two addresses. Redirects aren't followed, so one left behind when the repository moves
+   * would break the check for installed copies; this holds the three to one repository.
+   */
+  public static void thePagesRepositoryLinkAndTheUpdateChecksAddressesNameOneRepository() throws IOException {
+    Matcher m = Pattern.compile("export const REPO = \"https://github\\.com/([^\"]+)\";")
+        .matcher(Files.readString(ROOT.resolve("web/src/links.ts")));
+    Check.that(m.find(), "links.ts names the repository");
+    Check.equal("https://github.com/" + m.group(1) + "/releases/latest", UpdateCheck.RELEASES_PAGE, "the release page");
+    Check.equal("https://api.github.com/repos/" + m.group(1) + "/releases/latest", UpdateCheck.LATEST, "the address asked");
+  }
+
   private static final Pattern PAGE_WAYS_OUT = Pattern.compile(
       "\\bfetch\\(|XMLHttpRequest|WebSocket|EventSource|RTCPeerConnection|sendBeacon|importScripts|serviceWorker\\.register\\(");
 

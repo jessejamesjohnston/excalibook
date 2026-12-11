@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
 // Where the app's links go: the family's addresses for a Merriment Labs app (app-standard
-// consistency checklist, table 12.0). The repository's address is the one place to change when
-// the public repository moves. "View release" is not here: the shell opens that fixed address
-// itself (UpdateCheck.RELEASES_PAGE), so the page never names it.
+// consistency checklist, table 12.0). The repository's address is written here for the page and
+// twice more in the shell, which never takes an address from the page: the one the update check
+// asks (UpdateCheck.LATEST) and the one "View release" opens (UpdateCheck.RELEASES_PAGE). A JVM
+// test (OfflineTest) fails if the three name different repositories, so a move changes all three.
 
 /** The app's source repository. */
 export const REPO = "https://github.com/jessejamesjohnston/excalibook";

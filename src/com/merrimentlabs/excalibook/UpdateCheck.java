@@ -34,7 +34,10 @@ import java.util.regex.Pattern;
  * an injected opener, so the JVM tests run it against a local server.
  */
 final class UpdateCheck {
-  /** The one address the check asks. */
+  /**
+   * The one address the check asks. The repository it names is written again in
+   * {@link #RELEASES_PAGE} and in the page's web/src/links.ts; OfflineTest holds the three together.
+   */
   static final String LATEST = "https://api.github.com/repos/jessejamesjohnston/excalibook/releases/latest";
   /** Where a person reads about and downloads the newest release; never taken from an answer. */
   static final String RELEASES_PAGE = "https://github.com/jessejamesjohnston/excalibook/releases/latest";

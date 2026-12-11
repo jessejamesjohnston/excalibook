@@ -224,8 +224,8 @@ Every build runs the tests first and stops on a warning:
   Exempt, and run in the end-to-end checks instead: the React components and hooks that wire
   that logic to Excalidraw (the `.tsx` files and `use*.ts`), and the two files that work only on
   Excalidraw's live page (`windowHooks.ts`, `images.ts`).
-- **JVM tests** for the Java that decides on plain strings, without Android classes (75 tests,
-  158,754 cases, run under a Turkish locale): a generated table of 15,840 navigations and 497 file
+- **JVM tests** for the Java that decides on plain strings, without Android classes (76 tests,
+  158,757 cases, run under a Turkish locale): a generated table of 15,840 navigations and 497 file
   paths that try to climb out, the shell's own check of a link's raw text over 2,160 ordinary links
   that must open and 300-odd hostile ones that must not, generated file names and links that must never reach the log, a
   scan that fails any log call that could carry a file's name, and the rules for which files may
