@@ -141,7 +141,8 @@ GitHub. There are no accounts, analytics, ads or crash reporting.
 
 Excalibook asks for four permissions, all for the update check: internet (for its one request),
 notifications (for the weekly check's one notice per new version, asked only after you turn the
-switch on), and running at startup (so the weekly check's schedule survives a restart). The
+switch on), running at startup (so the weekly check's schedule survives a restart), and reading
+the network state (so the weekly check can wait for a connection). The
 details are on the [privacy page](https://merrimentlabs.com/privacy/excalibook).
 
 ## Install

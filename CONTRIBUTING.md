@@ -49,7 +49,7 @@ fit.
 
 - **Offline page.** The drawing page makes no request and loads no CDN URL; the only request in
   the app is the shell's update check. The build fails if a permission beyond the update check's
-  three, a connection outside `UpdateCheck`, or a URL from outside the app appears.
+  four, a connection outside `UpdateCheck`, or a URL from outside the app appears.
 - **Licenses.** `tools/notices.py` fails the build on any bundled package or font that isn't
   permissively licensed.
 - **Patches to Excalidraw** live in `web/vite.config.ts`, each with its reason, and must match

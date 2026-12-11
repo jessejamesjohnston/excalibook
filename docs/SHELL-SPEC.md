@@ -534,7 +534,7 @@ none of them**, and the build proves it (section 13).
    it, so its output is checked).
 5. The build works with Debian's own aapt2 (2.19), which can't read API 37's platform, as well as
    with an SDK's build-tools. The name-ending filters of section 1 need API 31 or later.
-6. **Checks on the APK:** no native code; exactly the three permissions of section 1; for a release build, none of the
+6. **Checks on the APK:** no native code; exactly the four permissions of section 1; for a release build, none of the
    debug hooks of section 11 (looked for in the dex and in the page's scripts). Any hit fails the
    build.
 7. **Every download is verified.** Each thing `fetch` downloads (the API 31 and API 37 platforms,

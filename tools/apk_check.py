@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""Checks an APK before it is signed: no native code, exactly the update check's three permissions,
+"""Checks an APK before it is signed: no native code, exactly the update check's four permissions,
 and for a release, none of the debug build's test hooks.
 
   apk_check.py APP.apk --variant release|debug

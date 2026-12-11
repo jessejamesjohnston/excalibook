@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Excalibook's manifest: the version (one place; build.sh hands the name to the page), the three
+<!-- Excalibook's manifest: the version (one place; build.sh hands the name to the page), the four
      permissions the update check needs and no others (tools/apk_check.py fails on any other), and
      one resizable window that takes the files Excalidraw makes. aapt2 links it against API 31, so no attribute here may be newer than 31;
      anything newer is set in code. -->

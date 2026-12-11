@@ -78,7 +78,7 @@ lists the release-tag key, which signs his tags.
    - `apksigner verify`, the certificate SHA-256 equals the pinned one, and the certificate is
      neither the test key nor a debug key;
    - `META-INF/version-control-info.textproto` names the tag's commit;
-   - no test hooks, no native code, only the update check's three permissions (`tools/apk_check.py`).
+   - no test hooks, no native code, only the update check's four permissions (`tools/apk_check.py`).
 
    Then it checks the tag again, and only then writes `dist/excalibook-X.Y.Z.apk` and
    `dist/SHA256SUMS`. `scripts/release.sh --verify <apk>` runs the checks on any APK (without the
