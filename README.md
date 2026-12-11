@@ -220,7 +220,7 @@ Every build runs the tests first and stops on a warning:
   and answers arriving in any order, storage saves at any moment, undo, restarts through the
   real storage, a drawing that can't be read, drops and pastes whose name and content disagree,
   Excalidraw replacing the drawing by itself): 1,500 in every build, and 10,000 more on a fresh
-  seed before this release. They cover 98.85% of the lines they measure.
+  seed before this release. They cover 98.9% of the lines they measure.
   Exempt, and run in the end-to-end checks instead: the React components and hooks that wire
   that logic to Excalidraw (the `.tsx` files and `use*.ts`), and the two files that work only on
   Excalidraw's live page (`windowHooks.ts`, `images.ts`).
