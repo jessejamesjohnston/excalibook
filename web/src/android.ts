@@ -355,7 +355,7 @@ export function applyLayoutDir(v: unknown): void {
   document.documentElement.dataset.xbDir = str(v) === "rtl" ? "rtl" : "ltr";
 }
 
-// ---- Updates (Settings, About; app-standard rule 35) ------------------------------------------
+// ---- Updates (Settings, About) -----------------------------------------------------------------
 // The shell makes the one request, keeps the weekly switch and opens the release page; the page
 // only asks and shows the answer. Nothing here carries an address.
 

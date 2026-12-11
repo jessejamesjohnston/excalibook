@@ -22,7 +22,7 @@ import java.util.TreeMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * The update check against a local server standing in for GitHub (app-standard rule 35): each
+ * The update check against a local server standing in for GitHub: each
  * answer, each failure, the limits, and the exact request. The opener sends the check's one
  * address to the local server, keeping its path, and records every address it was asked for.
  */

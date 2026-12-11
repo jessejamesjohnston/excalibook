@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// The update row and its message bar (app-standard rules 17, 18 and 35), against a stand-in for
+// The update row and its message bar, against a stand-in for
 // the shell's channel: what each target does, the row's line, each answer in the bar, the bar's
 // timing, the notification ask, and that nothing asks GitHub unless the person selects the row.
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
@@ -235,7 +235,7 @@ describe("the answer, in the message bar", () => {
   });
 });
 
-describe("turning the weekly check on asks for notifications the house's way", () => {
+describe("turning the weekly check on asks for notifications with the reason first", () => {
   test("the sentence shows first; Android's question comes only from Continue, which sits last", async () => {
     const shell = await open();
     await act(async () => sw().click());

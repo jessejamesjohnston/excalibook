@@ -80,7 +80,7 @@ const openIcon = (
   </svg>
 );
 
-/** The gear at the top end of the canvas: opens Settings (rule 7 of the family checklist). */
+/** The gear at the top end of the canvas: opens Settings. */
 export function SettingsButton({ onClick }: { onClick: () => void }) {
   return (
     <button className="xb-gear" onClick={onClick} aria-label={strings.settingsMenu} title={`${strings.settingsMenu} (Ctrl+,)`}>

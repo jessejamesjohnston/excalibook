@@ -1,19 +1,18 @@
 // SPDX-License-Identifier: MIT
-// The About block's updates row (app-standard rule 35, one two-target row; Bookmend's UpdatesRow
-// and TwoTargetSwitchRow are the reference). Selecting the row checks now; the switch at its far
-// end, behind a thin divider, turns the weekly check on or off (off by default). The row's line
+// The About block's updates row: one row with two targets. Selecting the row checks now; the
+// switch at its far end, behind a thin divider, turns the weekly check on or off (off by default). The row's line
 // always explains the row, reading "Checking GitHub…" only while a check runs; the answer goes to
 // the page's message bar. A newer version's page opens only from the bar's "View release".
 // Nothing asks GitHub until the person selects the row or turns the switch on, and the request
 // itself is the shell's (UpdateCheck).
 //
-// Turning the switch on asks for notifications the house's way (rule 17): one sentence of why
+// Turning the switch on asks for notifications with the reason first: one sentence of why
 // with "Not now" and "Continue", and Android's question only from Continue (or the note's Allow
 // notifications). The shell keeps
 // whether the sentence is owed (askOwed), so one left unanswered shows again on the next visit,
 // and turning the switch off and on brings it back while Android would still ask. When notifications
 // can't show while the switch is on (a refusal, Not now, or turned off later) and the sentence
-// isn't showing, a note says a new version won't be announced (rule 18): with "Allow
+// isn't showing, a note says a new version won't be announced: with "Allow
 // notifications", which opens Android's question, while Android would still ask, and "Open
 // Settings" once refused for good or turned off in Android's Settings.
 import { useEffect, useRef, useState } from "react";

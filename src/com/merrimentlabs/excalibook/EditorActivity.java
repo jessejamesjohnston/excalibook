@@ -267,7 +267,7 @@ public final class EditorActivity extends Activity implements Bridge.Handler, Ga
     if (page == host.current()) openLink(url);
   }
 
-  // The update check (Settings, About; app-standard rule 35). The page only asks: the request,
+  // The update check (Settings, About). The page only asks: the request,
   // the schedule and the release page's address are all the shell's.
 
   private static final int ASK_NOTIFICATIONS = 4302;

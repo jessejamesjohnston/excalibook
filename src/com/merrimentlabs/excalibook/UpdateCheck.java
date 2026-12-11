@@ -14,8 +14,7 @@ import java.util.regex.Pattern;
 
 /**
  * Asks GitHub's public API for Excalibook's latest release and compares it with the installed
- * version (the family's update check, app-standard rule 35; Bookmend's UpdateChecker is the
- * reference). One unauthenticated GET that carries no account, device or app version, only the
+ * version. One unauthenticated GET that carries no account, device or app version, only the
  * app's name as its User-Agent (GitHub refuses requests without one). It follows no redirect and
  * reads at most {@link #MAX_ANSWER_BYTES}, and only the version tag is taken from the answer. Time
  * is bounded three ways: connecting within {@link #TIMEOUT_MS}, each read (the wait for the answer,

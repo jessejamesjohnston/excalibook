@@ -52,7 +52,7 @@ describe.each([["light", light], ["dark", dark]] as const)("the %s panels", (_, 
     expect(ratio(t["--xb-accent"], t["--xb-card"])).toBeGreaterThanOrEqual(3);
   });
 
-  test("the card and the page differ visibly (rule 29)", () => {
+  test("the card and the page differ visibly", () => {
     expect(t["--xb-card"]).not.toBe(t["--xb-page"]);
   });
 });

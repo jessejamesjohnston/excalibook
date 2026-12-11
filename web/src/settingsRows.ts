@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
-// The About block's rows, in the family's order for a Merriment Labs app (app-standard
-// consistency checklist, rules 12, 13 and 35, table 12.0). The update slot is the two-target
-// "Check for updates" row (UpdatesRow.tsx); the others open a page inside the app, the browser,
+// The About block's rows, in the order every Merriment Labs app lists them. The update slot is
+// the two-target "Check for updates" row (UpdatesRow.tsx); the others open a page inside the app, the browser,
 // or a new email.
 import type { IconName } from "./icons";
 import { CONTACT, MAKER, PRIVACY, REPO, SUPPORT, contactLink } from "./links";
@@ -25,7 +24,7 @@ export function aboutRows(version: string = __APP_VERSION__): AboutRow[] {
   ];
 }
 
-/** What a screen reader says for a row (rule 13). */
+/** What a screen reader says for a row. */
 export function rowLabel(row: { title: string; sub: string; kind: RowKind }) {
   if (row.kind === "browser") return `${row.title}, ${row.sub}, ${strings.opensInBrowser}`;
   if (row.kind === "email") return `${row.title}, ${row.sub}, ${strings.opensEmail}`;

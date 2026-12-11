@@ -16,9 +16,8 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 
 /**
- * The update check's Android side (app-standard rule 35; Bookmend's WeeklyUpdateCheck is the
- * reference): the weekly switch and the last version announced, kept in the app's own
- * preferences (Android's backup is off for the whole app), the weekly job, and its one quiet
+ * The update check's Android side: the weekly switch and the last version announced, kept in the
+ * app's own preferences (Android's backup is off for the whole app), the weekly job, and its one quiet
  * notification per version. The decisions are UpdateRules', the request UpdateCheck's.
  *
  * The weekly job is scheduled only while the switch is on; turning it off cancels it, so with the

@@ -9,7 +9,7 @@ import { strings } from "./strings";
 import { systemTheme, themeAfterSystemChange } from "./view";
 
 /**
- * Ctrl+comma: Settings, as in every family app (rule 21); typing in a text field keeps the key, and
+ * Ctrl+comma: Settings, as in every Merriment Labs app; typing in a text field keeps the key, and
  * while `blocked` (a modal of the app's own, the startup notice, is up) or one of Excalidraw's
  * dialogs is open (checked at the key press) the key does nothing.
  */

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Settings: a full page over the canvas holding only the About block (Excalibook has no settings
-// of its own), shaped like every family app's Settings page (app-standard consistency checklist,
-// rules 7 to 15 and 35): a column with a back button and the title, the "About" label over a card
+// of its own), shaped like the Settings page of Merriment Labs' other apps: a column with a back
+// button and the title, the "About" label over a card
 // of rows, the backup sentence, the copyright line, and the message bar for the update row's
 // answers. Open-source notices and the license open as pages of their own; rows that leave the
 // app open the browser or a new email (outbound.ts takes their clicks).

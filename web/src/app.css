@@ -19,8 +19,8 @@ body {
 
 /* The app's own panels (Settings, the startup notice) render outside Excalidraw's container,
    where its theme variables don't reach, so they carry their own tokens, light and dark
-   (xb-dark follows the canvas's theme). The numbers are the family's (app-standard consistency
-   checklist): Figtree, one accent, a 16px card, 56px rows, a 3px focus ring, and spacing from
+   (xb-dark follows the canvas's theme). The numbers are the ones Merriment Labs' apps
+   share: Figtree, one accent, a 16px card, 56px rows, a 3px focus ring, and spacing from
    the scale 0 1 2 3 4 6 8 10 12 16 20 24 32 40 48 56 64 72 96. */
 .xb-panel {
   --xb-page: #f2f2f6;
@@ -231,7 +231,7 @@ body {
   color: var(--xb-muted);
 }
 
-/* The update row (rule 35): the row, a thin divider, and the switch, its end on the other rows'
+/* The update row: the row, a thin divider, and the switch, its end on the other rows'
    trailing icons. The same arrangement at every width. */
 .xb-tworow {
   display: flex;
@@ -413,7 +413,7 @@ body {
   height: 24px;
 }
 
-/* The startup notice: a dialog over a scrim, with the family's body and button sizes. */
+/* The startup notice: a dialog over a scrim, with the same body and button sizes as Settings. */
 .xb-scrim {
   position: fixed;
   inset: 0;

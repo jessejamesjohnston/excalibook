@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
-// The Settings page's bottom message bar (app-standard rule 35; Bookmend's MessageBar is the
-// reference): drawn in the page, never a system toast, since Excalidraw's own toast sits under
-// the page and has no action. It is announced, has a Close button, and shows for Android's
+// The Settings page's bottom message bar: drawn in the page, never a system toast, since
+// Excalidraw's own toast sits under the page and has no action. It is announced, has a Close
+// button, and shows for Android's
 // recommended time, which the shell reads from the person's "time to take action" setting
-// (the house's 6 s, or with an action 10 s, when it sends none). It waits while a control
+// (6 s, or with an action 10 s, when it sends none). It waits while a control
 // in it has focus. A new message replaces the one showing.
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "./icons";

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-// Settings holds only the About block, built to the family checklist's Merriment Labs column
-// (rules 12 to 15 and 35): its rows, their order, icons and trailing marks, where each goes, what a
+// Settings holds only the About block, built like every Merriment Labs app's:
+// its rows, their order, icons and trailing marks, where each goes, what a
 // screen reader says, the copyright line below the card, and the Open-source notices page with
 // Excalibook's own entry first. The update row's behavior is updates.test.tsx's.
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
@@ -43,7 +43,7 @@ const press = async (key: string) => {
 };
 
 describe("the About block", () => {
-  test("the rows, in the family's order for a Merriment Labs app", async () => {
+  test("the rows, in the order every Merriment Labs app lists them", async () => {
     await open();
     expect(slot.querySelector("h1")!.textContent).toBe("Settings");
     expect(slot.querySelector(".xb-label")!.textContent).toBe("About");
@@ -54,7 +54,7 @@ describe("the About block", () => {
       "MIT License", "Select to check now. The switch checks weekly.", "Answers to common questions", "hello@merrimentlabs.com"]);
   });
 
-  test("leading icons are the checklist's Material Symbols; rows that leave the app end in open_in_new, the others in a chevron, the update row in its switch", async () => {
+  test("leading icons are Material Symbols; rows that leave the app end in open_in_new, the others in a chevron, the update row in its switch", async () => {
     await open();
     const icons = rows().map((r) => r.querySelector(".xb-icon")!.getAttribute("data-icon"));
     expect(icons).toEqual(["person", "code", "shield", "description", "gavel", "system_update", "help", "mail"]);

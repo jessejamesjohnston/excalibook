@@ -36,7 +36,7 @@ export const strings = {
   helpRow: "Help",
   helpSub: "Answers to common questions",
   contactRow: "Contact",
-  /** The update row (app-standard rule 35, Bookmend's words): its line never becomes the answer. */
+  /** The update row, worded as in Merriment Labs' other apps: its line never becomes the answer. */
   updateCheck: "Check for updates",
   updateWeekly: "Check weekly",
   updateIdleOff: "Select to check now. The switch checks weekly.",
@@ -48,7 +48,7 @@ export const strings = {
   updateNoRelease: "No release is published yet",
   updateOffline: "Couldn't reach GitHub. Check your connection and try again.",
   updateFailed: "GitHub didn't answer with a release. Try again later.",
-  /** The sentence before Android's notification question (rule 17), when the switch is turned on. */
+  /** The sentence before Android's notification question, when the switch is turned on. */
   updateAsk: "Excalibook tells you about a new version with a notification. Allow notifications so it can show.",
   updateNotificationsOff: "Notifications are off, so a new version won't be announced",
   continue: "Continue",

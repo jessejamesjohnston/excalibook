@@ -9,8 +9,8 @@ import android.net.Uri;
 import android.provider.Browser;
 
 /**
- * The one place a web link becomes an intent (app-standard rule 16): a new tab of the default
- * browser, never another app that claims the site. EditorActivity opens links with it, and the
+ * The one place a web link becomes an intent, so every link opens the same way: a new tab of the
+ * default browser, never another app that claims the site. EditorActivity opens links with it, and the
  * update notification's tap is built from it.
  */
 final class Links {

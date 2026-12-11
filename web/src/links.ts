@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-// Where the app's links go: the family's addresses for a Merriment Labs app (app-standard
-// consistency checklist, table 12.0). The repository's address is written here for the page and
+// Where the app's links go: its repository, and its pages on the publisher's site, which every
+// Merriment Labs app links to. The repository's address is written here for the page and
 // twice more in the shell, which never takes an address from the page: the one the update check
 // asks (UpdateCheck.LATEST) and the one "View release" opens (UpdateCheck.RELEASES_PAGE). A JVM
 // test (OfflineTest) fails if the three name different repositories, so a move changes all three.
