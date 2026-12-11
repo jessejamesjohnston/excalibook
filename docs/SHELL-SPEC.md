@@ -212,7 +212,7 @@ JSON and types it doesn't know; the shell must do the same.
 | `pick.open` | `id`: string | The person chose Open | Open the system's Open dialog; answer with the picked file's batch carrying `id`, or `pick.done` (section 8.12). |
 | `pick.save` | `id`, `name`: strings | Save as, or Ctrl+S with no link | Open the system's Save dialog with `name`; answer `pick.done` with `id` (section 8.12). |
 | `file.resume` | `id`, `uri`: strings | At startup, the drawing's record has a link | Answer `file.resumed` with `id` (section 8.13). |
-| `link.open` | `url`: string | A web or mail link was clicked (section 2, 12) | Open it by `Routes.link` (section 2, 13), or refuse and log. |
+| `link.open` | `url`: string | A web or mail link was clicked (section 2, 12) | Open it by `Routes.outbound` (section 2, 13), or refuse and log. |
 | `update.check` | none | Settings' Check for updates row was selected | One check at a time (`UpdateCheck`, off the main thread); answer `update.result`. |
 | `update.weekly` | `on`: boolean | The row's Check weekly switch | Store it, schedule or cancel the weekly job (`Updates`), answer `update.state`. |
 | `update.query` | none | Settings opened | Answer `update.state`. |
@@ -579,7 +579,8 @@ The shell is accepted when all of this holds, on the release build unless a line
    save and read rules; the content-URI, write-access and request-id rules and the dialog ledger
    (section 8.12, random sequences against a reference); and that the message names and limits
    match `test/protocol.json`, which the page's tests check too.
-3. The harness's own tests (`tools/test_*.py`, the WebSocket framing the DevTools helper uses).
+3. The tools' own tests (`tools/test_*.py`: the WebSocket framing the DevTools helper uses, and the license
+   gate's list of packages inside Excalidraw's bundle).
 4. The end-to-end checks (`tools/e2e.py`, run by `./dev smoke`) on an Android 17 emulator with
    the debug build: boot, persist (two results), export, incoming, saveback, savefail; the
    drawing's file (section 8.10): readonly (a file opened without write access is no link, and

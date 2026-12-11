@@ -4,7 +4,7 @@
 // web or mail link opens outside (inside the app, the shell opens a new tab of the default
 // browser; in a plain browser, a new tab); a link to a shape in this drawing scrolls to it; and
 // anything else is refused, so the editor never navigates away. The shell applies the same rule
-// again (Routes.link) and refuses every other navigation (Routes.navigation).
+// again (Routes.outbound) and refuses every other navigation (Routes.navigation).
 
 /** Where a link goes. */
 export type LinkRoute = "outside" | "drawing" | "refuse";

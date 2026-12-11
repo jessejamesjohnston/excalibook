@@ -19,7 +19,7 @@
   <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
   <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
   <!-- Links open in the default browser: the shell asks which app opens a plain https link
-       (EditorActivity.openOutside), which Android answers only for apps listed here. -->
+       (Links.browserIntent), which Android answers only for apps listed here. -->
   <queries>
     <intent>
       <action android:name="android.intent.action.VIEW" />

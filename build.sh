@@ -140,7 +140,8 @@ jvm_tests() {
     || die "JVM tests failed"
 }
 
-# The harness's own pieces that need no device (the WebSocket framing tools/devtools.py uses).
+# The tools' own pieces that need no device (the WebSocket framing tools/devtools.py uses, and the
+# license gate's list of packages inside Excalidraw's bundle).
 tool_tests() {
   python3 -m unittest discover -q -s tools -p 'test_*.py' || die "tool tests"
 }

@@ -25,7 +25,7 @@ app adds the parts the component leaves to its host:
 | Open with / Share | `EditorActivity` → `FileInbox` (each file read whole on the file thread) → chunks over the channel → `web/src/android.ts` → `fileCommands.ts` |
 | Menu, welcome screen and Settings | `AppMenu.tsx`: Excalidraw's own items, minus Socials, collaboration and the Command palette (not exported by Excalidraw), plus Save as and Settings, and the gear beside the Library button. `Settings.tsx` (with `settingsRows.ts` and `icons.tsx`): a full page holding only the About block, built to the family checklist (rows, order, Material Symbols icons, Figtree, 3px focus ring), with Open-source notices and the license as pages of their own, and the two-target Check for updates row (`UpdatesRow.tsx`) with its message bar (`MessageBar.tsx`). Ctrl+comma opens it (`windowHooks.ts`) |
 | Embedded web content | `embedded.ts`: iframe and embeddable elements become plain rectangles (links kept) wherever a drawing or library enters: `loadFile.ts`, `restore.ts`, `storage.ts` (the library), Excalidraw's `onPaste`, and a backstop in `App.tsx`'s onChange |
-| Links out | `outbound.ts` (with `useLinks.ts`): Excalidraw's `onLinkOpen`, every anchor and `window.open` go through one route decision; web and mail links reach the shell as `link.open`, which applies `Routes.link` and opens the default browser by package in a new tab |
+| Links out | `outbound.ts` (with `useLinks.ts`): Excalidraw's `onLinkOpen`, every anchor and `window.open` go through one route decision; web and mail links reach the shell as `link.open`, which applies `Routes.outbound` and opens the default browser by package in a new tab |
 | Window caption color | `android.ts reportColor` → `WindowTint.report` |
 
 ## Network: none for the page, enforced four ways; one request for the shell
@@ -49,6 +49,13 @@ sends `update.*` and `notify.*` messages with no address in them (`UpdatesRow.ts
    patch must match exactly as many times as declared, or the build stops. One more patch
    removes excalidraw.com's Firebase web key, which Excalidraw's package carries but never
    reads, and the build stops if any Google API key is in the page.
+4. The channels request interception never sees are closed twice (`PageGuards`). Every response
+   the app serves carries a Content Security Policy that keeps connections, frames, form posts and
+   loads on the app's origin. And a script that `PageHost` runs before any page script
+   (`web/public/page-guards.js`) removes the WebRTC entry points, which no policy governs, and
+   WebSocket, EventSource, WebTransport and `sendBeacon`, from the editor's window and from the
+   frames the page creates; `tools/offline_check.py` fails the build if the built page uses one of
+   them. Both are defense in depth, not a formal guarantee (SECURITY.md says what they don't cover).
 
 Links in drawings and in Help go to the browser (`shouldOverrideUrlLoading`).
 Only web and mail links leave the app, and a link fired from a frame inside
@@ -235,8 +242,9 @@ with Excalibook's own notice and license first.
   object, which is dropped whole; a pending picker is dropped and Back's
   state reset with it.
 - Files that arrive are read whole before their header is sent
-  (`BoundedRead`), so a file that fails partway never reaches the page; the
-  page also drops a file the shell marks `open.failed`.
+  (`BoundedRead`), so a file that fails partway never reaches the page. The
+  page would also drop a file marked `open.failed`, the other way the spec
+  allows; this shell never sends that message.
 - The splash screen Android draws before any app code runs takes the
   canvas's last color, light or dark (`setSplashScreenTheme`), so a dark
   drawing doesn't open with a white flash.
@@ -249,7 +257,7 @@ with Excalibook's own notice and license first.
 - Test hooks exist only in the debug build (`./build.sh debug`, which
   compiles `debug/` instead of `release/`): adb broadcasts (shell-only,
   guarded by `android.permission.DUMP`, action `<package>.TEST_HOOK`, extra
-  `command`: web-debugging, open-test-file, break-next-read, reload-page,
+  `command`: web-debugging, open-test-file, deny-write, break-next-read, reload-page,
   crash-renderer, report-state, report-bounds), WebView debugging, and the page's
   `window.excalibookApp.api` for tools/e2e.py. `tools/apk_check.py`
   fails a release build that contains any of them.

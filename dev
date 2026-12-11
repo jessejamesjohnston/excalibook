@@ -7,8 +7,8 @@
 #   ./dev start | stop         opens Excalibook, or force-stops it
 #   ./dev log                  follows Excalibook's log lines
 #   ./dev hook COMMAND [ARGS]  sends a test hook: web-debugging [on|off], open-test-file NAME FILE,
-#                              break-next-read, reload-page, crash-renderer, report-state,
-#                              report-bounds
+#                              deny-write, break-next-read, reload-page, crash-renderer,
+#                              report-state, report-bounds
 #   ./dev eval "JS"            evaluates JavaScript in the page over DevTools
 #   ./dev shot FILE.png        a screenshot of the device's screen
 #   ./dev smoke [CHECK...]     the end-to-end checks (tools/e2e.py)

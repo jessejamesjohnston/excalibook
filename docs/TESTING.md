@@ -70,8 +70,9 @@ match `test/protocol.json`, which the page's tests check too. They run under
 a Turkish locale, where a capital I lowercases to a dotless i, so a case
 rule that follows the device's language fails (the table holds `MAILTO`,
 `FILE` and `JAVASCRIPT`). Last, the
-harness's own tests (`tools/test_wsframe.py`: the WebSocket framing the
-DevTools helper uses). `./build.sh`
+tools' own tests (`tools/test_wsframe.py`: the WebSocket framing the
+DevTools helper uses; `tools/test_notices.py`: the license gate's list of
+packages inside Excalidraw's bundle). `./build.sh`
 runs all of it before it builds, and stops on any compiler or typecheck
 warning.
 
