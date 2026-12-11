@@ -479,6 +479,8 @@ body {
   outline: 3px solid var(--color-primary, #6965db);
   outline-offset: -1px;
 }
+/* A row's ring is drawn wholly inside the row: the card clips what crosses its edge (overflow
+   hidden, for its rounded corners), so a ring on the row's edge would be cut off at the sides. */
 .xb-card .xb-row:focus-visible {
   outline-offset: -3px;
   border-radius: 16px;
