@@ -32,7 +32,10 @@ soon as I can manage; this is a one-person project.
   drawing is known to achieve. They are not a formal guarantee: the removal script captures the
   built-ins it relies on and its wrappers can't be replaced, and after each wrapped call it cleans
   every frame window it can reach, but a frame used before the next such call, or a DNS prefetch
-  hint injected into the page, is not covered.
+  hint injected into the page, is not covered. Nor do they close the link channel, which is open
+  by design: script in the editor's own window could put drawing data in a web or mail link and
+  have the shell open it without a tap (the `link.open` message, or a navigation of that window),
+  where it shows as a new browser tab or a new message in the mail app.
 - **The update check.** Excalibook contacts one address:
   `https://api.github.com/repos/jessejamesjohnston/excalibook/releases/latest`, an unauthenticated
   GET with no redirects followed, made by the Android shell (`UpdateCheck`), never the page, and
