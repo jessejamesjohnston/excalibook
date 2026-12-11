@@ -51,12 +51,12 @@ final class PickLedger {
     return id;
   }
 
-  /** Whether `id` is the one awaited. */
   /** The request code of the dialog awaited, or -1. */
   int code() {
     return requestCode;
   }
 
+  /** Whether `id` is the one awaited. */
   boolean awaits(String id) {
     return id != null && id.equals(awaited);
   }
