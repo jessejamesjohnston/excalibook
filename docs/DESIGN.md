@@ -205,7 +205,7 @@ expressions are parsed with their parentheses (a self-test of tricky cases
 runs every build). AndroidX WebKit, the one Java library, is listed too, and so are the two
 packages whose WebAssembly modules Excalidraw's bundle carries inside its own files (its font
 subsetting): the gate finds them by the banner Excalidraw's build writes before each, and fails
-on one it holds no license text for. Packages whose
+on a package or a version it holds no license text for. Packages whose
 npm release has no license file get the text from `licenses/texts/`. It
 writes `THIRD_PARTY_NOTICES.md` and `licenses.json`, which Settings' Open-source notices shows
 with Excalibook's own notice and license first.

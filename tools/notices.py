@@ -38,12 +38,13 @@ SCOPE_TEXT_FOR = {"@radix-ui": "radix-ui--primitives.txt"}  # one monorepo, one 
 # npm modules can't see: the WebAssembly modules of its font subsetting (used when an export embeds
 # fonts), each copied from another package's release. Excalidraw's build writes a banner before each
 # one that names the package and its version, and the banner ships in the page's scripts. The gate
-# reads those banners: a package named there and not here, or here and not there, fails the build,
-# so an Excalidraw update that changes what it carries can't pass unnoticed. Each entry is the
-# license the package declares and the file in licenses/texts/ holding its release's LICENSE.
+# reads those banners: a package named there and not here, or here and not there, or at another
+# version than the one here, fails the build, so an Excalidraw update that changes what it carries
+# means checking the entry again. Each entry is the version the banner names, the license the
+# package declares, and the file in licenses/texts/ holding that release's LICENSE.
 INSIDE_EXCALIDRAW = {
-    "fonteditor-core": ("MIT", "fonteditor-core.txt"),
-    "harfbuzzjs": ("MIT", "harfbuzzjs.txt"),
+    "fonteditor-core": ("2.4.0", "MIT", "fonteditor-core.txt"),
+    "harfbuzzjs": ("0.3.6", "MIT", "harfbuzzjs.txt"),
 }
 BANNER = re.compile(r'taken from the package "([^"]+)"')
 MIT_TEMPLATE = """MIT License
@@ -172,7 +173,7 @@ def libraries(modules_file, node_modules, problems):
 
 def inside_excalidraw(page_assets, problems):
     """The packages the page's scripts say they carry (INSIDE_EXCALIDRAW), keyed and valued like
-    libraries(): the version is the one the banner names."""
+    libraries(). A banner must name a listed package at the listed version."""
     found, named = {}, set()
     for script in sorted(Path(page_assets).glob("*.js")):
         text = script.read_text(errors="replace")
@@ -185,11 +186,15 @@ def inside_excalidraw(page_assets, problems):
                 problems.append(f"{script.name} carries {name}: it isn't in INSIDE_EXCALIDRAW, or its banner "
                                 "names no version")
                 continue
-            lic, file = INSIDE_EXCALIDRAW[name]
+            listed, lic, file = INSIDE_EXCALIDRAW[name]
+            if version.group(1) != listed:
+                problems.append(f"{script.name} carries {name} {version.group(1)}, but INSIDE_EXCALIDRAW lists "
+                                f"{listed}: check its license text for that release")
+                continue
             if not allowed(lic):
                 problems.append(f"{name}: license {lic!r} isn't on the allowed list")
                 continue
-            found[(name, version.group(1))] = (lic, (TEXTS / file).read_text())
+            found[(name, listed)] = (lic, (TEXTS / file).read_text())
     for name in sorted(set(INSIDE_EXCALIDRAW) - named):
         problems.append(f"{name}: listed in INSIDE_EXCALIDRAW, but no script of the page names it")
     return found
