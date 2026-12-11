@@ -27,6 +27,8 @@ if len(sys.argv) > 2:
     guards = Path(__file__).resolve().parent.parent / "web/public/page-guards.js"
     block = re.search(r"const REMOVED = freeze\(\[(.*?)\]", guards.read_text(), re.S).group(1)
     names = re.findall(r'"(\w+)"', block) + ["sendBeacon"]
+    if len(names) < 2:
+        sys.exit("offline check: no removed entry point could be read from web/public/page-guards.js")
     used = sorted({f"{p.name}: {n}" for p in Path(sys.argv[2]).rglob("*.js") for n in names
                    if re.search(r"\b" + n + r"\b", p.read_text(errors="replace"))})
     if used:
