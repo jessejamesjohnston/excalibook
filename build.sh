@@ -204,8 +204,11 @@ cp -r web/dist/. $OUT/assets/web/
 rm -f $OUT/assets/web/.modules.json
 "$FONTTOOLS_VENV/bin/python" tools/fonts.py web/node_modules/@excalidraw/excalidraw/dist/prod/fonts \
   $OUT/assets/web/fonts "$CACHE/liberation-fonts-ttf-2.1.5.tar.gz" || die "font check"
+# AndroidX WebKit's version for the notices, from its pinned download: the one place it is written.
+WEBKIT_VERSION=$(pin webkit | sed -n 's|.*/webkit-\(.*\)\.aar$|\1|p') && [[ -n $WEBKIT_VERSION ]] ||
+  die "no AndroidX WebKit version in tools/downloads.txt"
 python3 tools/notices.py --modules web/dist/.modules.json --node-modules web/node_modules --version "$VERSION" \
-  --webkit-aar-version 1.18.0 --fonts-dir $OUT/assets/web/fonts --page-assets web/dist/assets \
+  --webkit-aar-version "$WEBKIT_VERSION" --fonts-dir $OUT/assets/web/fonts --page-assets web/dist/assets \
   --markdown THIRD_PARTY_NOTICES.md --json $OUT/assets/web/licenses.json ||
   die "license gate"
 
