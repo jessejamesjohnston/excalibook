@@ -4,7 +4,7 @@
 
 <h1 align="center">Excalibook</h1>
 
-<p align="center"><b>Sketch and diagram on your Googlebook. Your drawings stay where you save them.</b></p>
+<p align="center"><b>Sketch and diagram on your Googlebook, with drawings that stay where you save them.</b></p>
 
 <p align="center">
   <a href="https://github.com/excalidraw/excalidraw">Excalidraw</a>, the open-source virtual whiteboard,

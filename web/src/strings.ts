@@ -12,7 +12,7 @@ export const strings = {
   /** TalkBack's name for Excalidraw's menu button, which has none of its own. */
   mainMenuLabel: "Main menu",
   /** The tagline, matched character for character by the README and the site. */
-  tagline: "Sketch and diagram on your Googlebook. Your drawings stay where you save them.",
+  tagline: "Sketch and diagram on your Googlebook, with drawings that stay where you save them.",
   appName: "Excalibook",
   /** The window title for a drawing with a name. */
   windowTitle: (name: string) => `${name} · Excalibook`,

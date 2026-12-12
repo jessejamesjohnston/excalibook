@@ -90,7 +90,7 @@ describe("the tagline", () => {
   });
 
   test("promises what the app does: drawings stay where they're saved", () => {
-    expect(strings.tagline).toBe("Sketch and diagram on your Googlebook. Your drawings stay where you save them.");
+    expect(strings.tagline).toBe("Sketch and diagram on your Googlebook, with drawings that stay where you save them.");
     expect(strings.tagline).not.toMatch(/everything stays/i);
   });
 });
