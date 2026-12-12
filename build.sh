@@ -119,8 +119,11 @@ node_env() {
 }
 
 # The page's typecheck (strict; any diagnostic fails) and its unit tests with the coverage floor.
+# The tests get a 4 GB heap. The file link's model test (web/test/fileModel.test.ts) passes under
+# that and runs out of memory under the 2 GB that Node gives itself on a small machine.
 page_tests() {
-  (cd web && npx --no-install tsc -p . && npx --no-install vitest run --coverage) || die "page tests"
+  (cd web && npx --no-install tsc -p . &&
+    NODE_OPTIONS=--max-old-space-size=4096 npx --no-install vitest run --coverage) || die "page tests"
 }
 
 # The JVM tests: the shell's rules that decide on plain strings, compiled without Android.
