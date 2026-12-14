@@ -210,7 +210,7 @@ system's Save dialog, Back, and the window's colors. There is no native code and
 
 Every build runs the tests first and stops on a warning:
 
-- **The page's unit tests** (Vitest, 527 tests): the unsaved-changes fingerprint, the drawing,
+- **The page's unit tests** (Vitest, 546 tests): the unsaved-changes fingerprint, the drawing,
   images, library and view kept in IndexedDB, what startup does with a drawing it can't read,
   autosave, Save as, the channel to the Android side, Settings and its update row, the dialogs' keyboard handling and
   contrast, and the string-style test over the app's own text. Which file Ctrl+S writes to is
@@ -224,7 +224,7 @@ Every build runs the tests first and stops on a warning:
   that logic to Excalidraw (the `.tsx` files and `use*.ts`), and the two files that work only on
   Excalidraw's live page (`windowHooks.ts`, `images.ts`).
 - **JVM tests** for the Java that decides on plain strings, without Android classes (76 tests,
-  158,757 cases, run under a Turkish locale): a generated table of 15,840 navigations and 497 file
+  158,758 cases, run under a Turkish locale): a generated table of 15,840 navigations and 497 file
   paths that try to climb out, the shell's own check of a link's raw text over 2,160 ordinary links
   that must open and 300-odd hostile ones that must not, generated file names and links that must never reach the log, a
   scan that fails any log call that could carry a file's name, and the rules for which files may
