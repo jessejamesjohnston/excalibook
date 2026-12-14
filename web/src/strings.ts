@@ -55,7 +55,7 @@ export const strings = {
   openSettings: "Open Settings",
   allowNotifications: "Allow notifications",
   close: "Close",
-  /** Rule 36: allowBackup is off, and the drawing and library live in app storage. */
+  /** Android's backup is off for the app (allowBackup), and the drawing and library live in app storage. */
   backupNote: "Android's backup doesn't copy your drawing or library. Save the drawing to a file to keep a copy.",
   noticesLoadFailed: "Couldn't load the notices. Close Settings and try again.",
   copyright: "Copyright © 2026 Jesse Johnston. Published by Merriment Labs.",
