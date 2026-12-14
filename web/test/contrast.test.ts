@@ -97,6 +97,12 @@ test("Excalidraw's buttons, menu, welcome items, Help, zoom buttons and Help's l
   ]));
 });
 
+test("the Library panel, a Tab stop, rings at 3px wholly inside the sidebar", () => {
+  // Excalidraw sets the panel's outline to none at this selector's weight; the sidebar clips.
+  expect(declarations('.excalidraw .sidebar-tabs-root [role="tabpanel"]:focus-visible'))
+    .toMatch(/^\s*outline: 3px solid var\(--color-primary, #6965db\);\s*outline-offset: -3px;\s*$/);
+});
+
 test("a focused zoom or undo button is drawn above its neighbors, so they don't cover its ring", () => {
   // The buttons are position: relative, side by side: the next one paints over the ring's edge.
   const all = [...rules.matchAll(/([^{}]+)\{([^}]*)\}/g)]
@@ -119,6 +125,15 @@ test("Library, the gear beside it and the Help dialog's buttons are at least 48p
   const gear = declarations(".xb-gear");
   expect(gear).toMatch(/\bwidth: 48px;/);
   expect(gear).toMatch(/\bheight: 48px;/);
+});
+
+test("below 824px wide the gear takes Excalidraw's button width, so Library stays inside the window", () => {
+  // Excalidraw's desktop row stops shrinking at 812px of window; a 48px wide gear pushes Library 12px
+  // further, so up to 823px it would cross the edge (half a 1600px display is 800px). The height
+  // stays Library's 48px.
+  const media = /@media \(max-width: 823px\) \{\s*\.xb-gear \{([^}]*)\}\s*\}/.exec(rules);
+  expect(media?.[1]).toMatch(/\bwidth: var\(--lg-button-size, 2\.25rem\);/);
+  expect(media?.[1]).not.toMatch(/height/);
 });
 
 test("the ratio itself is WCAG's: black on white is 21:1, a color on itself 1:1", () => {

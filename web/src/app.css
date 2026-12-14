@@ -491,9 +491,10 @@ body {
   outline-offset: -1px;
 }
 /* Excalidraw's own ring on its buttons, menu items, welcome items and Help's links is 1px (2px light
-   blue on the zoom buttons, the WebView's default on links): thinner than the app's 3px. Each class
-   is named because Excalidraw's thin ring sits in a selector list whose welcome and menu-item
-   selectors outweigh a bare `button:focus-visible`; the outline covers its shadow. */
+   blue on the zoom buttons, the WebView's default on links), and its Library panel, a Tab stop, has
+   none (its outline is none at the weight of the selector below): all thinner than the app's 3px.
+   Each class is named because Excalidraw's thin ring sits in a selector list whose welcome and
+   menu-item selectors outweigh a bare `button:focus-visible`; the outline covers its shadow. */
 .excalidraw button:focus-visible,
 .excalidraw .dropdown-menu-button:focus-visible,
 .excalidraw .dropdown-menu-item:focus-visible,
@@ -503,6 +504,12 @@ body {
 .excalidraw .HelpDialog__btn:focus-visible {
   outline: 3px solid var(--color-primary, #6965db);
   outline-offset: -1px;
+}
+/* The Library panel fills the sidebar, which clips what crosses its edge, and reaches the window's
+   edge: its ring is drawn wholly inside it. */
+.excalidraw .sidebar-tabs-root [role="tabpanel"]:focus-visible {
+  outline: 3px solid var(--color-primary, #6965db);
+  outline-offset: -3px;
 }
 /* The zoom and undo buttons sit side by side, each position: relative, so the next one would paint
    over the edge of a focused one's ring. */
@@ -548,6 +555,14 @@ body {
 .excalidraw--mobile .xb-gear {
   width: var(--lg-button-size, 2.25rem);
   height: var(--lg-button-size, 2.25rem);
+}
+/* Excalidraw's desktop row stops shrinking at 812px of window, and a 48px wide gear pushes Library
+   12px further: up to 823px wide (half a 1600px display is 800px) the gear takes Excalidraw's button
+   width, so Library stays inside the window. It keeps Library's 48px height. */
+@media (max-width: 823px) {
+  .xb-gear {
+    width: var(--lg-button-size, 2.25rem);
+  }
 }
 .xb-gear .xb-icon {
   width: 20px;
