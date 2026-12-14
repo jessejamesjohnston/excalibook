@@ -15,7 +15,11 @@
 // isn't showing, a note says a new version won't be announced: with "Allow
 // notifications", which opens Android's question, while Android would still ask, and "Open
 // Settings" once refused for good or turned off in Android's Settings.
-import { useEffect, useRef, useState } from "react";
+//
+// The sentence's buttons go away when pressed, and the note goes away once notifications are
+// allowed. Focus that sat on a button that went away would fall to the page's root, so a
+// keyboard user lands on what replaced it: the note's action, or the switch when no note shows.
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { updates as shell, type UpdateAnswer, type UpdatesChannel, type UpdateState } from "./android";
 import { Icon } from "./icons";
 import { barMessage, MessageBar, type BarMessage } from "./MessageBar";
@@ -46,6 +50,10 @@ export function UpdatesRow({ onAnswer, bar = null, onDismissBar = () => {}, chan
   channel?: UpdatesChannel;
 }) {
   const rowButton = useRef<HTMLButtonElement>(null);
+  const askBox = useRef<HTMLDivElement>(null);
+  const noteBox = useRef<HTMLDivElement>(null);
+  const noteAction = useRef<HTMLButtonElement>(null);
+  const switchInput = useRef<HTMLInputElement>(null);
   const [state, setState] = useState<UpdateState>({ weekly: false, notifications: "on" });
   const [checking, setChecking] = useState(false);
   const [asking, setAsking] = useState(false);
@@ -82,6 +90,18 @@ export function UpdatesRow({ onAnswer, bar = null, onDismissBar = () => {}, chan
   };
   const off = state.weekly && !asking && state.notifications !== "on";
 
+  // Read as this render starts, before React removes anything: whether focus is in the sentence
+  // or the note. After the commit, if it was and the page's root now has it, it moves on.
+  const focusWasIn = useRef(false);
+  const active = document.activeElement;
+  focusWasIn.current = active !== null && [askBox, noteBox].some((box) => box.current?.contains(active));
+  useLayoutEffect(() => {
+    if (!focusWasIn.current) return;
+    const now = document.activeElement;
+    if (now && now !== document.body && now.isConnected) return;
+    (noteAction.current ?? switchInput.current)?.focus();
+  });
+
   return (
     <>
       <div className="xb-tworow">
@@ -102,6 +122,7 @@ export function UpdatesRow({ onAnswer, bar = null, onDismissBar = () => {}, chan
             state; Space toggles it natively, and Enter does too, as on the button it replaced. */}
         <label className="xb-switch">
           <input
+            ref={switchInput}
             type="checkbox"
             role="switch"
             className="xb-switch__input"
@@ -118,7 +139,7 @@ export function UpdatesRow({ onAnswer, bar = null, onDismissBar = () => {}, chan
         </label>
       </div>
       {asking && (
-        <div className="xb-ask">
+        <div className="xb-ask" ref={askBox}>
           <p className="xb-body">{strings.updateAsk}</p>
           <div className="xb-actions">
             <button onClick={() => {
@@ -133,12 +154,12 @@ export function UpdatesRow({ onAnswer, bar = null, onDismissBar = () => {}, chan
         </div>
       )}
       {off && (
-        <div className="xb-tonal">
+        <div className="xb-tonal" ref={noteBox}>
           <span className="xb-supporting">{strings.updateNotificationsOff}</span>
           {state.notifications === "ask" ? (
-            <button onClick={channel.askNotifications}>{strings.allowNotifications}</button>
+            <button ref={noteAction} onClick={channel.askNotifications}>{strings.allowNotifications}</button>
           ) : (
-            <button onClick={channel.openNotificationSettings}>{strings.openSettings}</button>
+            <button ref={noteAction} onClick={channel.openNotificationSettings}>{strings.openSettings}</button>
           )}
         </div>
       )}

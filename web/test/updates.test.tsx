@@ -341,6 +341,42 @@ describe("turning the weekly check on asks for notifications with the reason fir
     expect(button("Allow notifications")).toBeDefined();
   });
 
+  // The button that was pressed goes away with the sentence, and focus would fall to the page's
+  // root. A keyboard user lands on what replaced it instead.
+  test("after Not now, keyboard focus lands on the note's action", async () => {
+    const shell = await open();
+    await act(async () => sw().click());
+    await shell.state();
+    await act(async () => button("Not now")!.focus());
+    await act(async () => button("Not now")!.click());
+    await shell.state();
+    expect(document.activeElement).toBe(button("Allow notifications"));
+  });
+
+  test("after Continue and Don't allow, keyboard focus is on the note's action, once and twice", async () => {
+    const shell = await open();
+    await act(async () => sw().click());
+    await shell.state();
+    await act(async () => button("Continue")!.focus());
+    await act(async () => button("Continue")!.click());
+    await shell.state(); // Don't allow, once: Android would still ask
+    expect(document.activeElement).toBe(button("Allow notifications"));
+    await act(async () => button("Allow notifications")!.click());
+    await shell.state({ notifications: "off" }); // Don't allow, twice: refused for good
+    expect(document.activeElement).toBe(button("Open Settings"));
+  });
+
+  test("after Continue and Allow, keyboard focus is on the switch: the note never stays", async () => {
+    const shell = await open();
+    await act(async () => sw().click());
+    await shell.state();
+    await act(async () => button("Continue")!.focus());
+    await act(async () => button("Continue")!.click());
+    await shell.state({ notifications: "on" });
+    expect(slot.querySelector(".xb-tonal")).toBeNull();
+    expect(document.activeElement).toBe(sw());
+  });
+
   test("notifications turned off later: the note shows, with the action that can bring them back", async () => {
     const shell = await open(fakeShell({ weekly: true, notifications: "on" }, true));
     await shell.state();
