@@ -474,14 +474,16 @@ body {
   outline: 3px solid var(--xb-accent);
   outline-offset: -1px;
 }
-/* The gear sits in Excalidraw's UI, so its ring takes Excalidraw's accent for the canvas's theme. */
-.xb-gear:focus-visible {
+/* The gear sits in Excalidraw's UI, so its ring takes Excalidraw's accent for the canvas's theme.
+   The selector carries Excalidraw's weight: its `.excalidraw button:focus-visible` (outline:
+   transparent) would win over a bare `.xb-gear`. */
+.excalidraw .xb-gear:focus-visible {
   outline: 3px solid var(--color-primary, #6965db);
   outline-offset: -1px;
 }
 /* Excalidraw's lock, its tools and its Library button are inputs drawn at opacity 0 under the icon
    that shows, so Excalidraw's own ring (on the input) is never seen. The ring goes on the drawn
-   icon instead, like the gear's. */
+   icon instead, in the gear's color and offset. */
 .excalidraw .ToolIcon_type_checkbox:focus-visible + .ToolIcon__icon,
 .excalidraw .ToolIcon_type_radio:focus-visible + .ToolIcon__icon,
 .excalidraw .sidebar-trigger__label-element > input:focus-visible + .sidebar-trigger {

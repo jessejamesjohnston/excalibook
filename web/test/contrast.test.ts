@@ -59,7 +59,9 @@ describe.each([["light", light], ["dark", dark]] as const)("the %s panels", (_, 
 
 test("the ring is 3px in the accent on every control of the app's own", () => {
   expect(css).toMatch(/\.xb-panel button:focus-visible,\s*\.xb-panel a:focus-visible \{\s*outline: 3px solid var\(--xb-accent\);\s*outline-offset: -1px;/);
-  expect(css).toMatch(/\.xb-gear:focus-visible \{\s*outline: 3px solid/);
+  // The gear sits inside Excalidraw, whose `.excalidraw button:focus-visible` (outline: transparent)
+  // outranks a bare `.xb-gear` selector; the gear's rule needs the same weight to apply.
+  expect(css).toMatch(/\.excalidraw \.xb-gear:focus-visible \{\s*outline: 3px solid/);
   expect(css).not.toMatch(/outline:\s*2px/);
 });
 
