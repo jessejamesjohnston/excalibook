@@ -490,6 +490,25 @@ body {
   outline: 3px solid var(--color-primary, #6965db);
   outline-offset: -1px;
 }
+/* Excalidraw's own ring on its buttons, menu items, welcome items and Help's links is 1px (2px light
+   blue on the zoom buttons, the WebView's default on links): thinner than the app's 3px. Each class
+   is named because Excalidraw's thin ring sits in a selector list whose welcome and menu-item
+   selectors outweigh a bare `button:focus-visible`; the outline covers its shadow. */
+.excalidraw button:focus-visible,
+.excalidraw .dropdown-menu-button:focus-visible,
+.excalidraw .dropdown-menu-item:focus-visible,
+.excalidraw .welcome-screen-menu-item:focus-visible,
+.excalidraw .help-icon:focus-visible,
+.excalidraw .ToolIcon_type_button:focus-visible,
+.excalidraw .HelpDialog__btn:focus-visible {
+  outline: 3px solid var(--color-primary, #6965db);
+  outline-offset: -1px;
+}
+/* The zoom and undo buttons sit side by side, each position: relative, so the next one would paint
+   over the edge of a focused one's ring. */
+.excalidraw .ToolIcon_type_button:focus-visible {
+  z-index: 1;
+}
 /* A row's ring is drawn wholly inside the row: the card clips what crosses its edge (overflow
    hidden, for its rounded corners), so a ring on the row's edge would be cut off at the sides. */
 .xb-card .xb-row:focus-visible {

@@ -81,6 +81,30 @@ test("the hidden inputs of Excalidraw's lock, tools and Library ring the icon th
   ]));
 });
 
+test("Excalidraw's buttons, menu, welcome items, Help, zoom buttons and Help's links ring at 3px", () => {
+  // Each class is named: Excalidraw's own thin ring (outline: transparent and a 1px shadow) sits in
+  // a selector list whose welcome and menu-item selectors outweigh a bare `button:focus-visible`.
+  const rule = /([^{}]+)\{\s*outline: 3px solid var\(--color-primary, #6965db\);\s*outline-offset: -1px;\s*\}/g;
+  const selectors = [...rules.matchAll(rule)].flatMap((m) => m[1].split(",").map((s) => s.trim()));
+  expect(selectors).toEqual(expect.arrayContaining([
+    ".excalidraw button:focus-visible",
+    ".excalidraw .dropdown-menu-button:focus-visible",
+    ".excalidraw .dropdown-menu-item:focus-visible",
+    ".excalidraw .welcome-screen-menu-item:focus-visible",
+    ".excalidraw .help-icon:focus-visible",
+    ".excalidraw .ToolIcon_type_button:focus-visible",
+    ".excalidraw .HelpDialog__btn:focus-visible",
+  ]));
+});
+
+test("a focused zoom or undo button is drawn above its neighbors, so they don't cover its ring", () => {
+  // The buttons are position: relative, side by side: the next one paints over the ring's edge.
+  const all = [...rules.matchAll(/([^{}]+)\{([^}]*)\}/g)]
+    .filter((m) => m[1].split(",").map((s) => s.trim()).includes(".excalidraw .ToolIcon_type_button:focus-visible"))
+    .map((m) => m[2]).join("");
+  expect(all).toMatch(/z-index: 1;/);
+});
+
 /** The declarations of the first rule whose selector list contains `selector`. */
 function declarations(selector: string): string {
   for (const m of rules.matchAll(/([^{}]+)\{([^}]*)\}/g)) {
