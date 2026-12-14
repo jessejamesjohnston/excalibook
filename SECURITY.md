@@ -79,7 +79,7 @@ soon as I can manage; this is a one-person project.
   excalidraw.com's Firebase web configuration, a public client key for its collaboration rooms,
   in every build. Nothing in the package reads it: the collaboration code lives in Excalidraw's
   own web app, not in the editor component Excalibook bundles, and the page has no network to use
-  it with. The page build removes it (`web/vite.config.ts`, a patch that must match exactly
+  it with. The page build removes it (`web/patches.ts`, a patch that must match exactly
   once), and the build fails if a Google API key appears anywhere in the page, so an Excalidraw
   update can't bring it back unnoticed. It identified excalidraw.com's project, not a person, and
   was never a secret: the same key ships in every Excalidraw build on the web, so it is not a

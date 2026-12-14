@@ -114,6 +114,6 @@ export const strings = {
   saveBackDamaged: (name: string) =>
     `Couldn't save to ${name}, and the file may be damaged. Your drawing is still here. Use Save as to keep it in another file.`,
 
-  /** Replaces Excalidraw's empty-library hint, whose Browse link is gone (web/vite.config.ts). */
+  /** Replaces Excalidraw's empty-library hint, whose Browse link is gone (web/patches.ts). */
   emptyLibraryHint: "Select an item on the canvas to add it here, or open a .excalidrawlib file with the menu below",
 };

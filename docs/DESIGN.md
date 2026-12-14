@@ -42,7 +42,7 @@ sends `update.*` and `notify.*` messages with no address in them (`UpdatesRow.ts
 2. `Gatekeeper.shouldInterceptRequest` serves the app's origin from
    assets and answers every other http(s) URL with a 403 plus a log line
    (`blocked network request`). `./dev smoke` fails on that line.
-3. Network UI is removed at build time by patches in `web/vite.config.ts`
+3. Network UI is removed at build time by patches in `web/patches.ts`
    (the font CDN fallback, the library's Browse link and Publish item, and the
    empty-library hint that pointed at them) and in `App.tsx` (`aiEnabled`
    false, `validateEmbeddable` false; the web-embed tool is removed by a patch). Each

@@ -52,7 +52,7 @@ fit.
   four, a connection outside `UpdateCheck`, or a URL from outside the app appears.
 - **Licenses.** `tools/notices.py` fails the build on any bundled package or font that isn't
   permissively licensed.
-- **Patches to Excalidraw** live in `web/vite.config.ts`, each with its reason, and must match
+- **Patches to Excalidraw** live in `web/patches.ts`, each with its reason, and must match
   exactly as often as declared or the build stops. After an Excalidraw update, fix the patterns,
   never the counts. Excalidraw's own wording stays as upstream ships it.
 - **User-facing text we write** lives in `web/src/strings.ts` and `res/values/strings.xml`;

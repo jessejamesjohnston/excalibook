@@ -7,7 +7,7 @@
 
 /** The app's source repository. */
 export const REPO = "https://github.com/jessejamesjohnston/excalibook";
-/** Problems with Excalibook, from Excalidraw's Help dialog ("Found an issue?"; web/vite.config.ts). */
+/** Problems with Excalibook, from Excalidraw's Help dialog ("Found an issue?"; web/patches.ts). */
 export const ISSUES = `${REPO}/issues`;
 /** What the app does with data, on the publisher's site. */
 export const PRIVACY = "https://merrimentlabs.com/privacy/excalibook";
