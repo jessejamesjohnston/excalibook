@@ -72,6 +72,7 @@ Excalibook 0.2.1 is Excalidraw's editor (@excalidraw/excalidraw) in an Android a
 | @upsetjs/venn.js | 2.0.0 | MIT |
 | androidx.webkit | 1.18.0 | Apache-2.0 |
 | aria-hidden | 1.2.6 | MIT |
+| Brotli | 1.0.3 | MIT |
 | browser-fs-access | 0.29.1 | Apache-2.0 |
 | canvas-roundrect-polyfill | 0.0.1 | MIT |
 | clsx | 1.1.1 | MIT |
@@ -114,6 +115,7 @@ Excalibook 0.2.1 is Excalidraw's editor (@excalidraw/excalidraw) in an Android a
 | fuzzy | 0.1.3 | MIT |
 | get-nonce | 1.0.1 | MIT |
 | hachure-fill | 0.5.2 | MIT |
+| HarfBuzz | 9.0.0 (git e079dd2) | MIT-Modern-Variant AND MIT |
 | harfbuzzjs | 0.3.6 | MIT |
 | image-blob-reduce | 3.0.1 | MIT |
 | internmap | 2.0.3 | ISC |
@@ -158,6 +160,7 @@ Excalibook 0.2.1 is Excalidraw's editor (@excalidraw/excalidraw) in an Android a
 | use-sidecar | 1.1.3 | MIT |
 | use-sync-external-store | 1.7.0 | MIT |
 | uuid | 14.0.2 | MIT |
+| woff2 | 1.0.2 (git a0d0ed7) | MIT |
 | zustand | 4.5.7 | MIT |
 
 The full license texts are in the app (Settings, Open-source notices), generated from the same list.

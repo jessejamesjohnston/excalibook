@@ -580,7 +580,8 @@ The shell is accepted when all of this holds, on the release build unless a line
    (section 8.12, random sequences against a reference); and that the message names and limits
    match `test/protocol.json`, which the page's tests check too.
 3. The tools' own tests (`tools/test_*.py`: the WebSocket framing the DevTools helper uses, and the license
-   gate's list of packages inside Excalidraw's bundle).
+   gate's lists of packages inside Excalidraw's bundle and of the libraries compiled into its
+   WebAssembly modules).
 4. The end-to-end checks (`tools/e2e.py`, run by `./dev smoke`) on an Android 17 emulator with
    the debug build: boot, persist (two results), export, incoming, saveback, savefail; the
    drawing's file (section 8.10): readonly (a file opened without write access is no link, and

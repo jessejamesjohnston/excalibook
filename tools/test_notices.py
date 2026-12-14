@@ -1,8 +1,10 @@
 # SPDX-License-Identifier: MIT
 """The license gate's list of code inside Excalidraw's own bundle (tools/notices.py), checked on
 made-up page scripts. ./build.sh test runs these with the other tests."""
+import base64
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 import notices
@@ -58,6 +60,60 @@ class InsideExcalidraw(unittest.TestCase):
         self.assertEqual(len(problems), 1)
         self.assertIn(FIRST, problems[0])
 
+
+
+def module(*libraries):
+    """A WebAssembly module as a script carries it (base64), holding the bytes the gate recognizes
+    each of `libraries` by."""
+    body = b"".join(b"..." + notices.RECOGNIZE[name] + b"..." for name in libraries)
+    return '"' + base64.b64encode(b"\0asm\x01\0\0\0" + body).decode() + '"'
+
+
+# The shipped page's two modules: woff2 with Brotli inside it (fonteditor-core), and HarfBuzz (harfbuzzjs).
+SHIPPED = [module("woff2", "Brotli"), module("HarfBuzz")]
+
+
+class InsideWebAssembly(unittest.TestCase):
+    def found(self, *modules):
+        """What the gate lists, and what it objects to, for a page whose one script holds `modules`
+        next to every listed banner."""
+        with tempfile.TemporaryDirectory() as d:
+            Path(d, "subset.js").write_text("let a=1;" + ";".join(list(LISTED.values()) + ["x=" + m for m in modules]))
+            problems = []
+            return notices.inside_wasm(d, problems), problems
+
+    def test_the_libraries_compiled_into_the_shipped_modules_are_listed_with_their_texts(self):
+        rows, problems = self.found(*SHIPPED)
+        self.assertEqual(problems, [])
+        self.assertEqual(sorted(name for name, _ in rows), ["Brotli", "HarfBuzz", "woff2"])
+        for (name, _), (license_id, text) in rows.items():
+            self.assertTrue(notices.allowed(license_id), name)
+            self.assertIn("Permission is hereby granted", text, name)
+
+    def test_with_no_entries_the_shipped_modules_fail_the_gate(self):
+        with mock.patch.dict(notices.INSIDE_WASM, clear=True):
+            _, problems = self.found(*SHIPPED)
+        self.assertEqual(sorted(p.split(":")[0] for p in problems), ["Brotli", "HarfBuzz", "woff2"])
+
+    def test_a_recognized_library_the_list_does_not_have_fails_the_gate(self):
+        _, problems = self.found(*SHIPPED, module("FreeType"))
+        self.assertEqual(len(problems), 1)
+        self.assertIn("FreeType", problems[0])
+
+    def test_a_listed_library_no_module_carries_fails_the_gate(self):
+        _, problems = self.found(module("woff2"), module("HarfBuzz"))
+        self.assertEqual(len(problems), 1)
+        self.assertIn("Brotli", problems[0])
+
+    def test_an_entry_checked_for_another_release_of_its_package_fails_the_gate(self):
+        name, entry = "HarfBuzz", notices.INSIDE_WASM["HarfBuzz"]
+        carrier = entry[3][0]
+        moved = {**notices.INSIDE_EXCALIDRAW, carrier: ("99.0.0",) + notices.INSIDE_EXCALIDRAW[carrier][1:]}
+        with mock.patch.dict(notices.INSIDE_EXCALIDRAW, moved):
+            _, problems = self.found(*SHIPPED)
+        self.assertEqual(len(problems), 1)
+        self.assertIn(name, problems[0])
+        self.assertIn(carrier, problems[0])
 
 if __name__ == "__main__":
     unittest.main()

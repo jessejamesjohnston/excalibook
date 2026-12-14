@@ -9,13 +9,15 @@ permissive license or without its license text.
 
 What counts as bundled: every npm package with a module in the page build (Vite writes the list,
 web/vite.config.ts), the packages Excalidraw's bundle carries inside its own files
-(INSIDE_EXCALIDRAW), every font folder in the app's assets and every font file Vite emitted, and
-AndroidX WebKit, the one library in the dex. Each needs an allowed license (an SPDX expression
+(INSIDE_EXCALIDRAW) and the libraries compiled into their WebAssembly modules (INSIDE_WASM), every
+font folder in the app's assets and every font file Vite emitted, and AndroidX WebKit, the one
+library in the dex. Each needs an allowed license (an SPDX expression
 whose every AND part, and at least one OR part, is allowed) and a license text: the package's own
 LICENSE file, else licenses/texts/. The outputs are THIRD_PARTY_NOTICES.md and the in-app notices
 (licenses.json, which Settings shows with Excalibook's own license first).
 """
 import argparse
+import base64
 import json
 import re
 import sys
@@ -23,8 +25,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 TEXTS = ROOT / "licenses" / "texts"
-ALLOWED = {"MIT", "MIT-0", "ISC", "BSD-2-Clause", "BSD-3-Clause", "Apache-2.0", "0BSD", "CC0-1.0", "Zlib",
-           "OFL-1.1", "Unlicense"}
+ALLOWED = {"MIT", "MIT-0", "MIT-Modern-Variant", "ISC", "BSD-2-Clause", "BSD-3-Clause", "Apache-2.0", "0BSD",
+           "CC0-1.0", "Zlib", "OFL-1.1", "Unlicense"}
 LICENSE_FILES = re.compile(r"^(licen[cs]e|copying)(-mit)?(\.(md|txt|markdown))?$", re.I)
 # Packages whose npm release carries no license file, and the file in licenses/texts/ that holds
 # their project's license (the repository they are published from).
@@ -47,6 +49,32 @@ INSIDE_EXCALIDRAW = {
     "harfbuzzjs": ("0.3.6", "MIT", "harfbuzzjs.txt"),
 }
 BANNER = re.compile(r'taken from the package "([^"]+)"')
+# The libraries compiled into those WebAssembly modules, which neither wrapper package names or
+# carries a license text for. Each entry is the library's version, its license, the file in
+# licenses/texts/ holding that release's license, and the wrapper release it was checked for, as
+# traced from the wrapper's build: harfbuzzjs 0.3.6 builds hb-subset.wasm from its HarfBuzz
+# submodule (commit e079dd2, eight commits after 9.0.0); fonteditor-core 2.4.0 ships the woff2.wasm
+# it built in October 2019 from google/woff2's main branch of that time (commit a0d0ed7, after
+# 1.0.2), which compiles in its Brotli submodule (1.0.3). An update of a wrapper fails the gate
+# until its libraries are traced again.
+INSIDE_WASM = {
+    "HarfBuzz": ("9.0.0 (git e079dd2)", "MIT-Modern-Variant AND MIT", "harfbuzz.txt", ("harfbuzzjs", "0.3.6")),
+    "woff2": ("1.0.2 (git a0d0ed7)", "MIT", "woff2.txt", ("fonteditor-core", "2.4.0")),
+    "Brotli": ("1.0.3", "MIT", "brotli.txt", ("fonteditor-core", "2.4.0")),
+}
+# Bytes that show a library is compiled into a WebAssembly module: an exported function, a C++
+# namespace, a built-in table. Any of these found in a module the page ships must be in INSIDE_WASM,
+# and each entry there must be found, so a module that starts or stops carrying one of them fails
+# the gate. The list is wider than what ships today, for the libraries such modules most often hold.
+RECOGNIZE = {
+    "HarfBuzz": b"hb_blob_create",
+    "woff2": b"N5woff2",
+    "Brotli": b"timedownlifeleftback",  # the start of Brotli's built-in dictionary
+    "FreeType": b"FreeType",
+    "zlib": b" inflate 1.",
+    "libpng": b"libpng",
+}
+WASM_BASE64 = re.compile(r"AGFzbQ[A-Za-z0-9+/]*={0,2}")  # "\0asm", the start of every module
 MIT_TEMPLATE = """MIT License
 
 {copyright}
@@ -200,6 +228,33 @@ def inside_excalidraw(page_assets, problems):
     return found
 
 
+def inside_wasm(page_assets, problems):
+    """The libraries compiled into the WebAssembly modules the page's scripts carry (INSIDE_WASM),
+    keyed and valued like libraries()."""
+    seen = set()
+    for script in sorted(Path(page_assets).glob("*.js")):
+        for m in WASM_BASE64.finditer(script.read_text(errors="replace")):
+            try:
+                wasm = base64.b64decode(m.group(0) + "=" * (-len(m.group(0)) % 4))
+            except ValueError:
+                continue
+            seen.update(name for name, marker in RECOGNIZE.items() if marker in wasm)
+    found = {}
+    for name in sorted(seen - set(INSIDE_WASM)):
+        problems.append(f"{name}: compiled into a WebAssembly module the page ships, but not in INSIDE_WASM")
+    for name, (version, lic, file, (carrier, carrier_version)) in sorted(INSIDE_WASM.items()):
+        if name not in seen:
+            problems.append(f"{name}: listed in INSIDE_WASM, but no WebAssembly module the page ships holds it")
+        elif INSIDE_EXCALIDRAW.get(carrier, ("",))[0] != carrier_version:
+            problems.append(f"{name}: its entry was traced for {carrier} {carrier_version}, which the page no longer "
+                            "carries: trace its version and license again")
+        elif not allowed(lic):
+            problems.append(f"{name}: license {lic!r} isn't on the allowed list")
+        else:
+            found[(name, version)] = (lic, (TEXTS / file).read_text())
+    return found
+
+
 def fonts(fonts_dir, page_assets, problems):
     inventory = {k: v for k, v in json.loads((ROOT / "licenses" / "fonts.json").read_text()).items()
                  if not k.startswith("_")}
@@ -291,6 +346,7 @@ def main():
     libs = libraries(args.modules, args.node_modules, problems)
     packages = len(libs)
     inside = inside_excalidraw(args.page_assets, problems)
+    inside.update(inside_wasm(args.page_assets, problems))
     libs.update(inside)
     font_list = fonts(args.fonts_dir, args.page_assets, problems)
     if problems:

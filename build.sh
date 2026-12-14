@@ -144,7 +144,8 @@ jvm_tests() {
 }
 
 # The tools' own pieces that need no device (the WebSocket framing tools/devtools.py uses, and the
-# license gate's list of packages inside Excalidraw's bundle).
+# license gate's lists of packages inside Excalidraw's bundle and of the libraries compiled into its
+# WebAssembly modules).
 tool_tests() {
   python3 -m unittest discover -q -s tools -p 'test_*.py' || die "tool tests"
 }
