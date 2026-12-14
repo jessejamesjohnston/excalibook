@@ -63,6 +63,38 @@ test("the ring is 3px in the accent on every control of the app's own", () => {
   expect(css).not.toMatch(/outline:\s*2px/);
 });
 
+// Excalidraw's lock, its tools and its Library button are inputs drawn at opacity 0 under the icon
+// that shows, so Excalidraw's own ring (on the input) is never seen. jsdom can't draw, so this
+// holds the stylesheet to the rule that moves the ring to what is drawn; the device walk sees it.
+/** The stylesheet without its comments, so a rule's selector list is only selectors. */
+const rules = css.replace(/\/\*[\s\S]*?\*\//g, "");
+
+test("the hidden inputs of Excalidraw's lock, tools and Library ring the icon that is drawn", () => {
+  const rule = /([^{}]+)\{\s*outline: 3px solid var\(--color-primary, #6965db\);\s*outline-offset: -1px;\s*\}/g;
+  const selectors = [...rules.matchAll(rule)].flatMap((m) => m[1].split(",").map((s) => s.trim()));
+  expect(selectors).toEqual(expect.arrayContaining([
+    ".excalidraw .ToolIcon_type_checkbox:focus-visible + .ToolIcon__icon",
+    ".excalidraw .ToolIcon_type_radio:focus-visible + .ToolIcon__icon",
+    ".excalidraw .sidebar-trigger__label-element > input:focus-visible + .sidebar-trigger",
+  ]));
+});
+
+/** The declarations of the first rule whose selector list contains `selector`. */
+function declarations(selector: string): string {
+  for (const m of rules.matchAll(/([^{}]+)\{([^}]*)\}/g)) {
+    if (m[1].split(",").map((s) => s.trim()).includes(selector)) return m[2];
+  }
+  throw new Error(`no rule for ${selector}`);
+}
+
+test("Library, the gear beside it and the Help dialog's buttons are at least 48px tall as drawn", () => {
+  expect(declarations(".excalidraw .sidebar-trigger.default-sidebar-trigger")).toMatch(/min-height: 48px;/);
+  expect(declarations(".excalidraw .HelpDialog__btn")).toMatch(/min-height: 48px;/);
+  const gear = declarations(".xb-gear");
+  expect(gear).toMatch(/\bwidth: 48px;/);
+  expect(gear).toMatch(/\bheight: 48px;/);
+});
+
 test("the ratio itself is WCAG's: black on white is 21:1, a color on itself 1:1", () => {
   expect(ratio("#000", "#fff")).toBeCloseTo(21, 5);
   expect(ratio("#6965db", "#6965db")).toBe(1);

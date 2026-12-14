@@ -479,6 +479,15 @@ body {
   outline: 3px solid var(--color-primary, #6965db);
   outline-offset: -1px;
 }
+/* Excalidraw's lock, its tools and its Library button are inputs drawn at opacity 0 under the icon
+   that shows, so Excalidraw's own ring (on the input) is never seen. The ring goes on the drawn
+   icon instead, like the gear's. */
+.excalidraw .ToolIcon_type_checkbox:focus-visible + .ToolIcon__icon,
+.excalidraw .ToolIcon_type_radio:focus-visible + .ToolIcon__icon,
+.excalidraw .sidebar-trigger__label-element > input:focus-visible + .sidebar-trigger {
+  outline: 3px solid var(--color-primary, #6965db);
+  outline-offset: -1px;
+}
 /* A row's ring is drawn wholly inside the row: the card clips what crosses its edge (overflow
    hidden, for its rounded corners), so a ring on the row's edge would be cut off at the sides. */
 .xb-card .xb-row:focus-visible {
@@ -486,13 +495,24 @@ body {
   border-radius: 16px;
 }
 
-/* The gear in Excalidraw's top-right corner, sized and colored like Excalidraw's Library button. */
+/* Buttons are at least 48px tall as drawn: Excalidraw's Library button (36px upstream) and the
+   Help dialog's link buttons (38px) grow to it. */
+.excalidraw .sidebar-trigger.default-sidebar-trigger {
+  min-height: 48px;
+}
+.excalidraw .HelpDialog__btn {
+  box-sizing: border-box;
+  min-height: 48px;
+}
+
+/* The gear in Excalidraw's top-right corner, sized and colored like Excalidraw's Library button
+   beside it: the same height (above), square. */
 .xb-gear {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: var(--lg-button-size, 2.25rem);
-  height: var(--lg-button-size, 2.25rem);
+  width: 48px;
+  height: 48px;
   padding: 0;
   border: 0;
   border-radius: var(--border-radius-lg, 0.5rem);
@@ -501,6 +521,12 @@ body {
   box-shadow: 0 0 0 1px var(--color-surface-lowest, #fff);
   color: var(--color-on-surface, #1b1b1f);
   cursor: pointer;
+}
+/* In Excalidraw's phone layout Library moves to the side island below, and the gear's row is
+   sized to Excalidraw's button: the gear keeps that size, or it would cross the window's edge. */
+.excalidraw--mobile .xb-gear {
+  width: var(--lg-button-size, 2.25rem);
+  height: var(--lg-button-size, 2.25rem);
 }
 .xb-gear .xb-icon {
   width: 20px;
