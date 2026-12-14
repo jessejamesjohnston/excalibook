@@ -19,9 +19,11 @@
 // The sentence's buttons go away when pressed, and the note goes away once notifications are
 // allowed. Focus that sat on a button that went away would fall to the page's root, so a
 // keyboard user lands on what replaced it: the note's action, or the switch when no note shows.
+// After a tap focus moves nowhere (lastInput.ts).
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { updates as shell, type UpdateAnswer, type UpdatesChannel, type UpdateState } from "./android";
 import { Icon } from "./icons";
+import { lastInputWasKeyboard } from "./lastInput";
 import { barMessage, MessageBar, type BarMessage } from "./MessageBar";
 import { strings } from "./strings";
 
@@ -91,10 +93,12 @@ export function UpdatesRow({ onAnswer, bar = null, onDismissBar = () => {}, chan
   const off = state.weekly && !asking && state.notifications !== "on";
 
   // Read as this render starts, before React removes anything: whether focus is in the sentence
-  // or the note. After the commit, if it was and the page's root now has it, it moves on.
+  // or the note, put there from the keyboard. After the commit, if it was and the page's root now
+  // has it, it moves on.
   const focusWasIn = useRef(false);
   const active = document.activeElement;
-  focusWasIn.current = active !== null && [askBox, noteBox].some((box) => box.current?.contains(active));
+  focusWasIn.current = active !== null && lastInputWasKeyboard() &&
+    [askBox, noteBox].some((box) => box.current?.contains(active));
   useLayoutEffect(() => {
     if (!focusWasIn.current) return;
     const now = document.activeElement;

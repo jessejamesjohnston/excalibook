@@ -77,6 +77,17 @@ async function open(shell = fakeShell()) {
 }
 const row = () => slot.querySelector<HTMLButtonElement>('[data-row="updates"]')!;
 const sw = () => slot.querySelector<HTMLInputElement>("[role=switch]")!;
+/** A button pressed from the keyboard: Enter, which a browser turns into a click. */
+function press(b: HTMLElement) {
+  b.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  b.click();
+}
+/** A button tapped: the pointer goes down on it (which focuses it), then the click. */
+function tap(b: HTMLElement) {
+  b.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+  b.focus();
+  b.click();
+}
 const line = () => row().querySelector(".xb-supporting")!.textContent;
 const bar = () => slot.querySelector(".xb-bar");
 const button = (text: string) => [...slot.querySelectorAll("button")].find((b) => b.textContent === text);
@@ -342,13 +353,14 @@ describe("turning the weekly check on asks for notifications with the reason fir
   });
 
   // The button that was pressed goes away with the sentence, and focus would fall to the page's
-  // root. A keyboard user lands on what replaced it instead.
+  // root. A keyboard user lands on what replaced it instead; a tap moves nothing, as in the
+  // Android apps, which read the window's input mode.
   test("after Not now, keyboard focus lands on the note's action", async () => {
     const shell = await open();
     await act(async () => sw().click());
     await shell.state();
     await act(async () => button("Not now")!.focus());
-    await act(async () => button("Not now")!.click());
+    await act(async () => press(button("Not now")!));
     await shell.state();
     expect(document.activeElement).toBe(button("Allow notifications"));
   });
@@ -358,10 +370,10 @@ describe("turning the weekly check on asks for notifications with the reason fir
     await act(async () => sw().click());
     await shell.state();
     await act(async () => button("Continue")!.focus());
-    await act(async () => button("Continue")!.click());
+    await act(async () => press(button("Continue")!));
     await shell.state(); // Don't allow, once: Android would still ask
     expect(document.activeElement).toBe(button("Allow notifications"));
-    await act(async () => button("Allow notifications")!.click());
+    await act(async () => press(button("Allow notifications")!));
     await shell.state({ notifications: "off" }); // Don't allow, twice: refused for good
     expect(document.activeElement).toBe(button("Open Settings"));
   });
@@ -371,10 +383,30 @@ describe("turning the weekly check on asks for notifications with the reason fir
     await act(async () => sw().click());
     await shell.state();
     await act(async () => button("Continue")!.focus());
-    await act(async () => button("Continue")!.click());
+    await act(async () => press(button("Continue")!));
     await shell.state({ notifications: "on" });
     expect(slot.querySelector(".xb-tonal")).toBeNull();
     expect(document.activeElement).toBe(sw());
+  });
+
+  test("after a tap on Not now, focus moves nowhere", async () => {
+    const shell = await open();
+    await act(async () => sw().click());
+    await shell.state();
+    await act(async () => tap(button("Not now")!));
+    await shell.state();
+    expect(button("Allow notifications")).toBeDefined();
+    expect(document.activeElement).not.toBe(button("Allow notifications"));
+  });
+
+  test("after a tap on Continue and Android's Don't allow, focus moves nowhere", async () => {
+    const shell = await open();
+    await act(async () => sw().click());
+    await shell.state();
+    await act(async () => tap(button("Continue")!));
+    await shell.state(); // Don't allow, once: Android would still ask
+    expect(button("Allow notifications")).toBeDefined();
+    expect(document.activeElement).not.toBe(button("Allow notifications"));
   });
 
   test("notifications turned off later: the note shows, with the action that can bring them back", async () => {
