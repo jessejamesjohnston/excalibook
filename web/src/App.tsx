@@ -17,6 +17,7 @@ import { useBridge } from "./useBridge";
 import { useLinks } from "./useLinks";
 import { announceRemoved, framesIn, neutralizeElements, onAnnounce, pasteWithoutFrames } from "./embedded";
 import { useMenuKeyboard, useRelayoutOnResize, useSettingsShortcut, useSystemTheme } from "./windowHooks";
+import { wrapTab } from "./modal";
 import { AppMenu, AppWelcome, SettingsButton } from "./AppMenu";
 import { Settings } from "./Settings";
 import { UnreadableNotice } from "./UnreadableNotice";
@@ -70,6 +71,8 @@ export function App() {
   useRelayoutOnResize(api);
   useSystemTheme(apiRef);
   useMenuKeyboard();
+  // Tab goes round the editor's controls instead of out of the page (modal.ts).
+  useEffect(() => wrapTab(() => document.querySelector<HTMLElement>(".excalidraw-container")), []);
   const onLinkOpen = useLinks(apiRef, toast);
   useEffect(() => onAnnounce(() => toast(strings.embedsRemoved)), [toast]);
 
