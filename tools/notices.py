@@ -74,7 +74,9 @@ RECOGNIZE = {
     "zlib": b" inflate 1.",
     "libpng": b"libpng",
 }
-WASM_BASE64 = re.compile(r"AGFzbQ[A-Za-z0-9+/]*={0,2}")  # "\0asm", the start of every module
+# "\0asm", the start of every module, in base64 of either alphabet (URL-safe uses - and _).
+WASM_BASE64 = re.compile(r"AGFzbQ[A-Za-z0-9+/_-]*={0,2}")
+URL_SAFE = str.maketrans("-_", "+/")
 MIT_TEMPLATE = """MIT License
 
 {copyright}
@@ -228,15 +230,43 @@ def inside_excalidraw(page_assets, problems):
     return found
 
 
-def inside_wasm(page_assets, problems):
-    """The libraries compiled into the WebAssembly modules the page's scripts carry (INSIDE_WASM),
-    keyed and valued like libraries()."""
+def whole_module(wasm):
+    """Whether bytes are one whole WebAssembly module: after the 8-byte header, its sections (an id
+    byte, a LEB128 size, then that many bytes) end exactly where the bytes do. A module cut short,
+    as one split across a string concatenation is, fails this."""
+    pos = 8
+    while pos < len(wasm):
+        pos, size, shift = pos + 1, 0, 0
+        while True:
+            if pos >= len(wasm):
+                return False
+            byte, pos = wasm[pos], pos + 1
+            size, shift = size | (byte & 0x7F) << shift, shift + 7
+            if byte < 0x80:
+                break
+        pos += size
+    return pos == len(wasm) and len(wasm) >= 8
+
+
+def inside_wasm(page_root, problems):
+    """The libraries compiled into the WebAssembly modules the page ships (INSIDE_WASM), keyed and
+    valued like libraries(). `page_root` is the folder the app ships whole (web/dist). The gate reads
+    modules carried as base64 in its scripts; one it can't read whole, or a .wasm file, fails it,
+    since what such a module holds would go unlisted."""
     seen = set()
-    for script in sorted(Path(page_assets).glob("*.js")):
+    for f in sorted(Path(page_root).rglob("*.wasm")):
+        problems.append(f"{f.relative_to(page_root)}: a WebAssembly file, which the gate doesn't read (it reads "
+                        "modules carried in scripts): list what it holds and teach inside_wasm() to read it")
+    for script in sorted(Path(page_root).rglob("*.js")):
         for m in WASM_BASE64.finditer(script.read_text(errors="replace")):
             try:
-                wasm = base64.b64decode(m.group(0) + "=" * (-len(m.group(0)) % 4))
+                text = m.group(0).translate(URL_SAFE)
+                wasm = base64.b64decode(text + "=" * (-len(text) % 4))
             except ValueError:
+                wasm = b""
+            if not whole_module(wasm):
+                problems.append(f"{script.relative_to(page_root)}: a WebAssembly module in it could not be decoded "
+                                "whole, so the gate can't see what it holds")
                 continue
             seen.update(name for name, marker in RECOGNIZE.items() if marker in wasm)
     found = {}
@@ -346,7 +376,8 @@ def main():
     libs = libraries(args.modules, args.node_modules, problems)
     packages = len(libs)
     inside = inside_excalidraw(args.page_assets, problems)
-    inside.update(inside_wasm(args.page_assets, problems))
+    # build.sh copies all of web/dist, the parent of its assets folder, into the app.
+    inside.update(inside_wasm(Path(args.page_assets).parent, problems))
     libs.update(inside)
     font_list = fonts(args.fonts_dir, args.page_assets, problems)
     if problems:

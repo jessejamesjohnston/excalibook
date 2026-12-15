@@ -74,11 +74,23 @@ MARKERS = {
 }
 
 
+def wasm(*libraries, pad=b""):
+    """A whole WebAssembly module holding the bytes of each of `libraries`: the header, then one
+    custom section (id 0, a LEB128 size, a name) whose contents are those bytes after `pad`."""
+    body = b"\x04note" + pad + b"".join(b"..." + MARKERS[name] + b"..." for name in libraries)
+    size, leb = len(body), b""
+    while True:
+        leb += bytes([size & 0x7F | (0x80 if size > 0x7F else 0)])
+        size >>= 7
+        if not size:
+            break
+    return b"\0asm\x01\0\0\0" + b"\0" + leb + body
+
+
 def module(*libraries):
     """A WebAssembly module as a script carries it (base64), holding the bytes of each of
     `libraries`."""
-    body = b"".join(b"..." + MARKERS[name] + b"..." for name in libraries)
-    return '"' + base64.b64encode(b"\0asm\x01\0\0\0" + body).decode() + '"'
+    return '"' + base64.b64encode(wasm(*libraries)).decode() + '"'
 
 
 # The shipped page's two modules: woff2 with Brotli inside it (fonteditor-core), and HarfBuzz (harfbuzzjs).
@@ -86,11 +98,14 @@ SHIPPED = [module("woff2", "Brotli"), module("HarfBuzz")]
 
 
 class InsideWebAssembly(unittest.TestCase):
-    def found(self, *modules):
+    def found(self, *modules, files=None):
         """What the gate lists, and what it objects to, for a page whose one script holds `modules`
-        next to every listed banner."""
+        next to every listed banner, and which ships `files` (path: bytes) beside it."""
         with tempfile.TemporaryDirectory() as d:
             Path(d, "subset.js").write_text("let a=1;" + ";".join(list(LISTED.values()) + ["x=" + m for m in modules]))
+            for path, data in (files or {}).items():
+                Path(d, path).parent.mkdir(parents=True, exist_ok=True)
+                Path(d, path).write_bytes(data)
             problems = []
             return notices.inside_wasm(d, problems), problems
 
@@ -123,6 +138,42 @@ class InsideWebAssembly(unittest.TestCase):
             with self.subTest(name), mock.patch.dict(notices.INSIDE_WASM, clear=True):
                 _, problems = self.found(module(name))
                 self.assertEqual([p.split(":")[0] for p in problems], [name])
+
+    # A module the gate can't read is one whose libraries would go unlisted, so each of these fails
+    # it, here with FreeType inside, which INSIDE_WASM doesn't list.
+    def test_a_module_whose_base64_cannot_be_decoded_fails_the_gate_naming_its_script(self):
+        data = wasm("FreeType")
+        data += b"." * (-len(data) % 3)  # base64 with no padding, then one character too many
+        _, problems = self.found(*SHIPPED, '"' + base64.b64encode(data).decode() + 'A"')
+        self.assertEqual(len(problems), 1)
+        self.assertIn("subset.js", problems[0])
+        self.assertIn("could not be decoded", problems[0])
+
+    def test_a_module_cut_short_fails_the_gate(self):
+        text = base64.b64encode(wasm("FreeType")).decode().rstrip("=")
+        _, problems = self.found(*SHIPPED, '"' + text[:len(text) // 8 * 4] + '"')
+        self.assertEqual(len(problems), 1)
+        self.assertIn("could not be decoded", problems[0])
+
+    def test_a_module_split_across_a_string_concatenation_fails_the_gate(self):
+        text = base64.b64encode(wasm("FreeType")).decode()
+        _, problems = self.found(*SHIPPED, '"' + text[:12] + '"+"' + text[12:] + '"')
+        self.assertEqual(len(problems), 1)
+        self.assertIn("could not be decoded", problems[0])
+
+    def test_a_module_in_url_safe_base64_is_read(self):
+        data = wasm("FreeType", pad=b"\xfb\xef\xbe")
+        text = base64.urlsafe_b64encode(data).decode()
+        # The alphabets differ (a "-") before FreeType's bytes start.
+        self.assertLess(text.index("-") * 3 // 4, data.index(MARKERS["FreeType"]))
+        _, problems = self.found(*SHIPPED, '"' + text + '"')
+        self.assertEqual(len(problems), 1)
+        self.assertIn("FreeType", problems[0])
+
+    def test_a_webassembly_file_the_page_ships_fails_the_gate_naming_it(self):
+        _, problems = self.found(*SHIPPED, files={"assets/rasterizer.wasm": wasm("FreeType")})
+        self.assertEqual(len(problems), 1)
+        self.assertIn("assets/rasterizer.wasm", problems[0])
 
     def test_an_entry_checked_for_another_release_of_its_package_fails_the_gate(self):
         name, entry = "HarfBuzz", notices.INSIDE_WASM["HarfBuzz"]
