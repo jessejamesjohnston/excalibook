@@ -54,9 +54,9 @@ BANNER = re.compile(r'taken from the package "([^"]+)"')
 # licenses/texts/ holding that release's license, and the wrapper release it was checked for, as
 # traced from the wrapper's build: harfbuzzjs 0.3.6 builds hb-subset.wasm from its HarfBuzz
 # submodule (commit e079dd2, eight commits after 9.0.0); fonteditor-core 2.4.0 ships the woff2.wasm
-# it built in October 2019 from google/woff2's main branch of that time (commit a0d0ed7, after
-# 1.0.2), which compiles in its Brotli submodule (1.0.3). An update of a wrapper fails the gate
-# until its libraries are traced again.
+# it built in 2019 from a checkout of alimilhim/woff2-wasm, whose woff2 submodule is pinned at a0d0ed7
+# (after 1.0.2), which compiles in its Brotli submodule (1.0.3). An update of a wrapper fails the
+# gate until its libraries are traced again.
 INSIDE_WASM = {
     "HarfBuzz": ("9.0.0 (git e079dd2)", "MIT-Modern-Variant AND MIT", "harfbuzz.txt", ("harfbuzzjs", "0.3.6")),
     "woff2": ("1.0.2 (git a0d0ed7)", "MIT", "woff2.txt", ("fonteditor-core", "2.4.0")),
