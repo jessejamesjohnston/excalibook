@@ -4,6 +4,38 @@ All notable changes to Excalibook are written here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.2.2] - 2026-12-14
+
+The editor is easier to follow with a keyboard, Help keeps the two links that matter here, and
+the open-source notices name everything in the app:
+
+- Moving with Tab, every stop in the editor shows a focus ring. The lock, the chosen tool and
+  Library now draw one around their icon. Before, they showed nothing. Past the last control,
+  Tab goes back to the first instead of leaving the page, where two more stops showed nothing.
+  Shift+Tab goes round the other way.
+- Excalidraw's own buttons, its menu and its menu items, the welcome screen's items, the zoom
+  buttons, Help's links and the gear that opens Settings now show a 3px ring in the editor's
+  accent color. Before, most of them showed a 1px ring, the zoom buttons a light blue one, and
+  Help's links the browser's default.
+- The Library panel shows its ring when it has keyboard focus. Before, it showed none.
+- Library, the gear beside it and the buttons in Help are 48px tall, so they're easier to tap.
+  In a window narrower than 824px the gear keeps its 36px width.
+- Help lists two links: Excalidraw's documentation, and Found an issue?, which opens Excalibook's
+  issues on GitHub. Excalidraw's blog and YouTube links are gone.
+- In Settings, after you answer the notification question from the keyboard, focus goes to the
+  note's Allow notifications or Open Settings (after Not now or Don't allow), or to the weekly
+  switch (after Allow). Before, no control kept focus. An answer given with a tap moves nothing.
+- Closing Excalibook while files opened with it or shared to it were still on their way to the
+  drawing could crash the app. It no longer does.
+- The one-line description on the welcome screen and in Settings, About is now one sentence:
+  "Sketch and diagram on your Googlebook, with drawings that stay where you save them." The
+  README says the same.
+- The open-source notices (Settings, Open-source notices, and THIRD_PARTY_NOTICES.md) now list
+  the code inside the two WebAssembly modules Excalidraw's editor uses for fonts:
+  fonteditor-core 2.4.0 and harfbuzzjs 0.3.6, and the libraries compiled into them, HarfBuzz
+  (with the ISC notice of its Unicode data functions, hb-ucd.cc), woff2 and Brotli, along with
+  the notice of the woff2-wasm binding that fonteditor-core's woff2 module is modified from.
+
 ## [0.2.1] - 2026-12-04
 
 Settings' Check for updates row now behaves as in the other Merriment Labs apps:

@@ -145,7 +145,7 @@ details are on the [privacy page](https://merrimentlabs.com/privacy/excalibook).
 
 ## Install
 
-1. On your Googlebook, download `excalibook-0.2.1.apk` and `SHA256SUMS` from the
+1. On your Googlebook, download `excalibook-0.2.2.apk` and `SHA256SUMS` from the
    **[latest release](../../releases/latest)**.
 2. Open the APK from the Download folder in Files, and allow Files to install apps if Android asks.
 3. Open Excalibook from the launcher.
@@ -155,8 +155,8 @@ why Android asks first; from 0.2.0 on, every release is signed with the same key
 installs over the old.
 
 **If you have 0.1.0**, reinstall once: 0.1.0 was signed with a different key, so Android won't
-install 0.2.1 over it. First save your drawing to a file (Ctrl+S) and your library from the
-Library's menu, then uninstall 0.1.0, install 0.2.1, and open them again. Uninstalling removes the
+install 0.2.2 over it. First save your drawing to a file (Ctrl+S) and your library from the
+Library's menu, then uninstall 0.1.0, install 0.2.2, and open them again. Uninstalling removes the
 drawing the app kept for you.
 
 **Updates.** In Settings, About, selecting Check for updates asks GitHub whether a newer version
@@ -179,13 +179,13 @@ and the signing certificate's SHA-256 must be the release key's,
 
 `6A:57:56:7E:95:0C:68:26:0E:FE:FF:3C:33:1B:EC:D2:0F:66:38:5E:57:3C:C1:13:59:D0:DD:E8:41:4D:40:AA`
 
-which `apksigner verify --print-certs excalibook-0.2.1.apk` (Debian's `apksigner` package) prints
+which `apksigner verify --print-certs excalibook-0.2.2.apk` (Debian's `apksigner` package) prints
 as
 
 `6a57567e950c68260efeff3c331becd20f66385e573cc11359d0dde8414d40aa`
 
 From a clone of this repository,
-`scripts/release.sh --verify excalibook-0.2.1.apk` checks the signature, the certificate and the
+`scripts/release.sh --verify excalibook-0.2.2.apk` checks the signature, the certificate and the
 contents for you.
 
 **Live window resizing** (optional, needs adb once). Googlebook OS resizes most apps' windows under
