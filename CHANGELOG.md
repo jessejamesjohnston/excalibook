@@ -7,7 +7,7 @@ All notable changes to Excalibook are written here. The format follows
 ## [0.2.2] - 2026-12-14
 
 The editor is easier to follow with a keyboard, Help keeps the two links that matter here, and
-the open-source notices name everything in the app:
+the open-source notices name the libraries inside its font modules:
 
 - Moving with Tab, every stop in the editor shows a focus ring. The lock, the chosen tool and
   Library now draw one around their icon. Before, they showed nothing. Past the last control,
@@ -24,7 +24,7 @@ the open-source notices name everything in the app:
   issues on GitHub. Excalidraw's blog and YouTube links are gone.
 - In Settings, after you answer the notification question from the keyboard, focus goes to the
   note's Allow notifications or Open Settings (after Not now or Don't allow), or to the weekly
-  switch (after Allow). Before, no control kept focus. An answer given with a tap moves nothing.
+  switch (after Allow). Before, no control kept focus.
 - Closing Excalibook while files opened with it or shared to it were still on their way to the
   drawing could crash the app. It no longer does.
 - The one-line description on the welcome screen and in Settings, About is now one sentence:
