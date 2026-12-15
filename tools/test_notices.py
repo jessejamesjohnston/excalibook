@@ -62,10 +62,22 @@ class InsideExcalidraw(unittest.TestCase):
 
 
 
+# Bytes each library's compiled code holds, written out here rather than read from the gate's own
+# list, so a wrong marker in the gate fails these tests instead of agreeing with itself.
+MARKERS = {
+    "HarfBuzz": b"hb_blob_create",
+    "woff2": b"N5woff2",
+    "Brotli": b"timedownlifeleftback",
+    "FreeType": b"FreeType",
+    "zlib": b" inflate 1.",
+    "libpng": b"libpng",
+}
+
+
 def module(*libraries):
-    """A WebAssembly module as a script carries it (base64), holding the bytes the gate recognizes
-    each of `libraries` by."""
-    body = b"".join(b"..." + notices.RECOGNIZE[name] + b"..." for name in libraries)
+    """A WebAssembly module as a script carries it (base64), holding the bytes of each of
+    `libraries`."""
+    body = b"".join(b"..." + MARKERS[name] + b"..." for name in libraries)
     return '"' + base64.b64encode(b"\0asm\x01\0\0\0" + body).decode() + '"'
 
 
@@ -104,6 +116,13 @@ class InsideWebAssembly(unittest.TestCase):
         _, problems = self.found(module("woff2"), module("HarfBuzz"))
         self.assertEqual(len(problems), 1)
         self.assertIn("Brotli", problems[0])
+
+    def test_each_library_is_recognized_by_the_bytes_its_code_holds(self):
+        self.assertEqual(sorted(notices.RECOGNIZE), sorted(MARKERS))
+        for name in MARKERS:
+            with self.subTest(name), mock.patch.dict(notices.INSIDE_WASM, clear=True):
+                _, problems = self.found(module(name))
+                self.assertEqual([p.split(":")[0] for p in problems], [name])
 
     def test_an_entry_checked_for_another_release_of_its_package_fails_the_gate(self):
         name, entry = "HarfBuzz", notices.INSIDE_WASM["HarfBuzz"]
