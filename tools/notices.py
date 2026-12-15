@@ -58,7 +58,7 @@ BANNER = re.compile(r'taken from the package "([^"]+)"')
 # (after 1.0.2), which compiles in its Brotli submodule (1.0.3). An update of a wrapper fails the
 # gate until its libraries are traced again.
 INSIDE_WASM = {
-    "HarfBuzz": ("9.0.0 (git e079dd2)", "MIT-Modern-Variant AND MIT", "harfbuzz.txt", ("harfbuzzjs", "0.3.6")),
+    "HarfBuzz": ("9.0.0 (git e079dd2)", "MIT-Modern-Variant AND MIT AND ISC", "harfbuzz.txt", ("harfbuzzjs", "0.3.6")),
     "woff2": ("1.0.2 (git a0d0ed7)", "MIT", "woff2.txt", ("fonteditor-core", "2.4.0")),
     "Brotli": ("1.0.3", "MIT", "brotli.txt", ("fonteditor-core", "2.4.0")),
 }

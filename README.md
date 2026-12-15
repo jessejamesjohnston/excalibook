@@ -324,7 +324,7 @@ and [SECURITY.md](SECURITY.md) how to report a security problem privately.
   app reads as one license.
 - **Excalidraw** is under the MIT License, Copyright (c) 2020 Excalidraw, with its dependencies
   under MIT, ISC, BSD, Apache-2.0 and CC0. Its font subsetting compiles in HarfBuzz (an older
-  variant of the MIT License), woff2 and Brotli (both MIT).
+  variant of the MIT License, with parts under MIT and ISC), woff2 and Brotli (both MIT).
 - **Fonts**: Excalidraw's fonts under the SIL Open Font License 1.1 and MIT. Excalibook ships
   Liberation Sans 2.1.5 (OFL) in place of the GPL Liberation Sans 1.05 in Excalidraw's package.
 - **AndroidX WebKit** (Apache-2.0).

@@ -54,6 +54,13 @@ class InsideExcalidraw(unittest.TestCase):
         self.assertIn(FIRST + " 99.0.0", problems[0])
         self.assertNotIn(FIRST, [name for name, _ in rows])
 
+    def test_fonteditor_cores_text_carries_the_notice_of_the_binding_it_was_modified_from(self):
+        rows, _ = self.found(*LISTED.values())
+        text = rows[("fonteditor-core", notices.INSIDE_EXCALIDRAW["fonteditor-core"][0])][1]
+        self.assertIn("Copyright (c) 2014 ecomfe", text)
+        self.assertIn("alimilhim/woff2-wasm", text)
+        self.assertIn("Copyright (c) 2019 Ali Milhim", text)
+
     def test_a_banner_without_a_version_fails_the_gate(self):
         others = [b for name, b in LISTED.items() if name != FIRST]
         _, problems = self.found(LISTED[FIRST].replace("* @version %s\n" % notices.INSIDE_EXCALIDRAW[FIRST][0], ""), *others)
@@ -116,6 +123,14 @@ class InsideWebAssembly(unittest.TestCase):
         for (name, _), (license_id, text) in rows.items():
             self.assertTrue(notices.allowed(license_id), name)
             self.assertIn("Permission is hereby granted", text, name)
+
+    def test_harfbuzzs_text_carries_the_notice_of_its_one_isc_licensed_file(self):
+        rows, _ = self.found(*SHIPPED)
+        license_id, text = rows[("HarfBuzz", notices.INSIDE_WASM["HarfBuzz"][0])]
+        self.assertEqual(license_id, "MIT-Modern-Variant AND MIT AND ISC")
+        self.assertIn("src/hb-ucd.cc", text)
+        self.assertIn("Copyright (C) 2012 Grigori Goronzy", text)
+        self.assertIn("copyright notice and this permission notice appear in all copies.", text)
 
     def test_with_no_entries_the_shipped_modules_fail_the_gate(self):
         with mock.patch.dict(notices.INSIDE_WASM, clear=True):

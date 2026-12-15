@@ -115,7 +115,7 @@ Excalibook 0.2.1 is Excalidraw's editor (@excalidraw/excalidraw) in an Android a
 | fuzzy | 0.1.3 | MIT |
 | get-nonce | 1.0.1 | MIT |
 | hachure-fill | 0.5.2 | MIT |
-| HarfBuzz | 9.0.0 (git e079dd2) | MIT-Modern-Variant AND MIT |
+| HarfBuzz | 9.0.0 (git e079dd2) | MIT-Modern-Variant AND MIT AND ISC |
 | harfbuzzjs | 0.3.6 | MIT |
 | image-blob-reduce | 3.0.1 | MIT |
 | internmap | 2.0.3 | ISC |
