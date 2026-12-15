@@ -82,6 +82,10 @@ function press(b: HTMLElement) {
   b.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
   b.click();
 }
+/** A key pressed and nothing clicked, so the page's last input is the keyboard until a tap. */
+function keyFirst() {
+  document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+}
 /** A button tapped: the pointer goes down on it (which focuses it), then the click. */
 function tap(b: HTMLElement) {
   b.dispatchEvent(new Event("pointerdown", { bubbles: true }));
@@ -393,6 +397,7 @@ describe("turning the weekly check on asks for notifications with the reason fir
     const shell = await open();
     await act(async () => sw().click());
     await shell.state();
+    keyFirst(); // so the tap itself must leave keyboard mode
     await act(async () => tap(button("Not now")!));
     await shell.state();
     expect(button("Allow notifications")).toBeDefined();
@@ -403,6 +408,7 @@ describe("turning the weekly check on asks for notifications with the reason fir
     const shell = await open();
     await act(async () => sw().click());
     await shell.state();
+    keyFirst(); // so the tap itself must leave keyboard mode
     await act(async () => tap(button("Continue")!));
     await shell.state(); // Don't allow, once: Android would still ask
     expect(button("Allow notifications")).toBeDefined();
