@@ -75,6 +75,11 @@ MARKERS = {
     "HarfBuzz": b"hb_blob_create",
     "woff2": b"N5woff2",
     "Brotli": b"timedownlifeleftback",
+    "Emscripten": b"_emscripten_memcpy_big",
+    "musl": b"-+   0X0x",
+    "libc++": b"NSt3__220__shared_ptr_emplace",
+    "libc++abi": b"N10__cxxabiv117__class_type_infoE",
+    "LLVM compiler-rt": b"_emscripten_stack_restore",
     "FreeType": b"FreeType",
     "zlib": b" inflate 1.",
     "libpng": b"libpng",
@@ -100,8 +105,12 @@ def module(*libraries):
     return '"' + base64.b64encode(wasm(*libraries)).decode() + '"'
 
 
-# The shipped page's two modules: woff2 with Brotli inside it (fonteditor-core), and HarfBuzz (harfbuzzjs).
-SHIPPED = [module("woff2", "Brotli"), module("HarfBuzz")]
+# The shipped page's two modules, each with the parts of Emscripten's runtime it holds: woff2 with
+# Brotli inside it (fonteditor-core), and HarfBuzz (harfbuzzjs).
+WOFF2 = ("woff2", "Brotli", "Emscripten", "musl", "libc++", "libc++abi")
+HARFBUZZ = ("HarfBuzz", "Emscripten", "musl", "LLVM compiler-rt")
+SHIPPED = [module(*WOFF2), module(*HARFBUZZ)]
+LISTED_LIBRARIES = sorted(set(WOFF2 + HARFBUZZ))
 
 
 class InsideWebAssembly(unittest.TestCase):
@@ -119,10 +128,24 @@ class InsideWebAssembly(unittest.TestCase):
     def test_the_libraries_compiled_into_the_shipped_modules_are_listed_with_their_texts(self):
         rows, problems = self.found(*SHIPPED)
         self.assertEqual(problems, [])
-        self.assertEqual(sorted(name for name, _ in rows), ["Brotli", "HarfBuzz", "woff2"])
+        self.assertEqual(sorted(name for name, _ in rows), LISTED_LIBRARIES)
         for (name, _), (license_id, text) in rows.items():
             self.assertTrue(notices.allowed(license_id), name)
             self.assertIn("Permission is hereby granted", text, name)
+
+    def test_emscriptens_runtime_is_listed_with_the_license_of_the_release_that_built_each_module(self):
+        rows, _ = self.found(*SHIPPED)
+        texts = {name: text for (name, _), (_, text) in rows.items()}
+        # Two musl releases, one in each module: both notices.
+        self.assertIn("Copyright \u00a9 2005-2014 Rich Felker, et al.", texts["musl"])
+        self.assertIn("Copyright \u00a9 2005-2020 Rich Felker, et al.", texts["musl"])
+        # libc++ and libc++abi from before LLVM changed its license, compiler-rt from after.
+        for name in ("libc++", "libc++abi"):
+            self.assertIn(f"The {name} library is dual licensed under both the University of Illinois", texts[name])
+            self.assertIn("contributors listed in CREDITS.TXT", texts[name])
+            self.assertNotIn("Apache", texts[name])
+        self.assertIn("LLVM Exceptions to the Apache 2.0 License", texts["LLVM compiler-rt"])
+        self.assertIn("Emscripten authors, see AUTHORS file", texts["Emscripten"])
 
     def test_harfbuzzs_text_carries_the_notice_of_its_one_isc_licensed_file(self):
         rows, _ = self.found(*SHIPPED)
@@ -135,7 +158,7 @@ class InsideWebAssembly(unittest.TestCase):
     def test_with_no_entries_the_shipped_modules_fail_the_gate(self):
         with mock.patch.dict(notices.INSIDE_WASM, clear=True):
             _, problems = self.found(*SHIPPED)
-        self.assertEqual(sorted(p.split(":")[0] for p in problems), ["Brotli", "HarfBuzz", "woff2"])
+        self.assertEqual(sorted(p.split(":")[0] for p in problems), LISTED_LIBRARIES)
 
     def test_a_recognized_library_the_list_does_not_have_fails_the_gate(self):
         _, problems = self.found(*SHIPPED, module("FreeType"))
@@ -143,7 +166,7 @@ class InsideWebAssembly(unittest.TestCase):
         self.assertIn("FreeType", problems[0])
 
     def test_a_listed_library_no_module_carries_fails_the_gate(self):
-        _, problems = self.found(module("woff2"), module("HarfBuzz"))
+        _, problems = self.found(module(*(n for n in WOFF2 if n != "Brotli")), module(*HARFBUZZ))
         self.assertEqual(len(problems), 1)
         self.assertIn("Brotli", problems[0])
 
@@ -152,7 +175,9 @@ class InsideWebAssembly(unittest.TestCase):
         for name in MARKERS:
             with self.subTest(name), mock.patch.dict(notices.INSIDE_WASM, clear=True):
                 _, problems = self.found(module(name))
-                self.assertEqual([p.split(":")[0] for p in problems], [name])
+                # compiler-rt is known by a function with Emscripten's prefix, so it names both.
+                found = {name, "Emscripten"} if name == "LLVM compiler-rt" else {name}
+                self.assertEqual({p.split(":")[0] for p in problems}, found)
 
     # A module the gate can't read is one whose libraries would go unlisted, so each of these fails
     # it, here with FreeType inside, which INSIDE_WASM doesn't list.
@@ -191,14 +216,15 @@ class InsideWebAssembly(unittest.TestCase):
         self.assertIn("assets/rasterizer.wasm", problems[0])
 
     def test_an_entry_checked_for_another_release_of_its_package_fails_the_gate(self):
-        name, entry = "HarfBuzz", notices.INSIDE_WASM["HarfBuzz"]
-        carrier = entry[3][0]
+        carrier = "harfbuzzjs"
         moved = {**notices.INSIDE_EXCALIDRAW, carrier: ("99.0.0",) + notices.INSIDE_EXCALIDRAW[carrier][1:]}
         with mock.patch.dict(notices.INSIDE_EXCALIDRAW, moved):
             _, problems = self.found(*SHIPPED)
-        self.assertEqual(len(problems), 1)
-        self.assertIn(name, problems[0])
-        self.assertIn(carrier, problems[0])
+        # Every library traced for that package, the ones in both modules included.
+        self.assertEqual(sorted(p.split(":")[0] for p in problems), sorted(HARFBUZZ))
+        for problem in problems:
+            self.assertIn(f"{carrier} 0.3.6", problem)
+            self.assertNotIn("fonteditor-core", problem)
 
 if __name__ == "__main__":
     unittest.main()

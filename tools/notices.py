@@ -26,7 +26,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 TEXTS = ROOT / "licenses" / "texts"
 ALLOWED = {"MIT", "MIT-0", "MIT-Modern-Variant", "ISC", "BSD-2-Clause", "BSD-3-Clause", "Apache-2.0", "0BSD",
-           "CC0-1.0", "Zlib", "OFL-1.1", "Unlicense"}
+           "CC0-1.0", "Zlib", "OFL-1.1", "Unlicense", "NCSA"}
+# Exceptions a license may carry (SPDX WITH): each only adds permissions to it.
+ALLOWED_EXCEPTIONS = {"LLVM-exception"}
 LICENSE_FILES = re.compile(r"^(licen[cs]e|copying)(-mit)?(\.(md|txt|markdown))?$", re.I)
 # Packages whose npm release carries no license file, and the file in licenses/texts/ that holds
 # their project's license (the repository they are published from).
@@ -51,16 +53,34 @@ INSIDE_EXCALIDRAW = {
 BANNER = re.compile(r'taken from the package "([^"]+)"')
 # The libraries compiled into those WebAssembly modules, which neither wrapper package names or
 # carries a license text for. Each entry is the library's version, its license, the file in
-# licenses/texts/ holding that release's license, and the wrapper release it was checked for, as
+# licenses/texts/ holding that release's license, and the wrapper releases it was checked for, as
 # traced from the wrapper's build: harfbuzzjs 0.3.6 builds hb-subset.wasm from its HarfBuzz
 # submodule (commit e079dd2, eight commits after 9.0.0); fonteditor-core 2.4.0 ships the woff2.wasm
 # it built in 2019 from a checkout of alimilhim/woff2-wasm, whose woff2 submodule is pinned at a0d0ed7
-# (after 1.0.2), which compiles in its Brotli submodule (1.0.3). An update of a wrapper fails the
-# gate until its libraries are traced again.
+# (after 1.0.2), which compiles in its Brotli submodule (1.0.3).
+#
+# Emscripten, the compiler behind both, links in its own runtime and system libraries. harfbuzzjs's
+# module is Emscripten 3.1.60's: building its v0.3.6 sources with that release gives the shipped
+# file byte for byte, and the linker's map names what went in: musl 1.2.5, LLVM's compiler-rt
+# 17.0.4, Emscripten's own code and dlmalloc (in the public domain, so not listed). It holds no
+# libc++. fonteditor-core's module is Emscripten 1.38.48's: its woff2src/Readme.md says to build
+# with that release, and the module asks its host for exactly the functions a build with it does,
+# where the releases before it differ. It carries musl 1.1.15 and libc++ and libc++abi 8.0.0, from
+# before LLVM changed its license (as 1.39.0 and 1.39.1, the next two, also do). A library in
+# both modules has one entry, and its text file holds both versions' licenses where they differ.
+#
+# An update of a wrapper fails the gate until its libraries are traced again.
 INSIDE_WASM = {
-    "HarfBuzz": ("9.0.0 (git e079dd2)", "MIT-Modern-Variant AND MIT AND ISC", "harfbuzz.txt", ("harfbuzzjs", "0.3.6")),
-    "woff2": ("1.0.2 (git a0d0ed7)", "MIT", "woff2.txt", ("fonteditor-core", "2.4.0")),
-    "Brotli": ("1.0.3", "MIT", "brotli.txt", ("fonteditor-core", "2.4.0")),
+    "HarfBuzz": ("9.0.0 (git e079dd2)", "MIT-Modern-Variant AND MIT AND ISC", "harfbuzz.txt",
+                 (("harfbuzzjs", "0.3.6"),)),
+    "woff2": ("1.0.2 (git a0d0ed7)", "MIT", "woff2.txt", (("fonteditor-core", "2.4.0"),)),
+    "Brotli": ("1.0.3", "MIT", "brotli.txt", (("fonteditor-core", "2.4.0"),)),
+    "Emscripten": ("1.38.48 and 3.1.60", "MIT OR NCSA", "emscripten.txt",
+                   (("fonteditor-core", "2.4.0"), ("harfbuzzjs", "0.3.6"))),
+    "musl": ("1.1.15 and 1.2.5", "MIT", "musl.txt", (("fonteditor-core", "2.4.0"), ("harfbuzzjs", "0.3.6"))),
+    "libc++": ("8.0.0", "MIT OR NCSA", "libcxx.txt", (("fonteditor-core", "2.4.0"),)),
+    "libc++abi": ("8.0.0", "MIT OR NCSA", "libcxxabi.txt", (("fonteditor-core", "2.4.0"),)),
+    "LLVM compiler-rt": ("17.0.4", "Apache-2.0 WITH LLVM-exception", "compiler-rt.txt", (("harfbuzzjs", "0.3.6"),)),
 }
 # Bytes that show a library is compiled into a WebAssembly module: an exported function, a C++
 # namespace, a built-in table. Any of these found in a module the page ships must be in INSIDE_WASM,
@@ -70,6 +90,11 @@ RECOGNIZE = {
     "HarfBuzz": b"hb_blob_create",
     "woff2": b"N5woff2",
     "Brotli": b"timedownlifeleftback",  # the start of Brotli's built-in dictionary
+    "Emscripten": b"emscripten_",  # the prefix of its runtime's own functions
+    "musl": b"-+   0X0x",  # a table in its printf
+    "libc++": b"NSt3__2",  # its namespace as Emscripten builds it, in a type's mangled name
+    "libc++abi": b"N10__cxxabiv1",  # its namespace, the same way
+    "LLVM compiler-rt": b"_emscripten_stack_restore",  # Emscripten keeps this function in compiler-rt
     "FreeType": b"FreeType",
     "zlib": b" inflate 1.",
     "libpng": b"libpng",
@@ -125,6 +150,9 @@ def allowed(expr):
             raise ValueError("expression ends early")
         t = tokens[pos]
         pos += 1
+        if t != "(" and pos + 1 < len(tokens) and tokens[pos].upper() == "WITH":
+            pos += 2
+            return t.removesuffix("+") in ALLOWED and tokens[pos - 1] in ALLOWED_EXCEPTIONS
         if t == "(":
             ok = parse_or()
             if pos >= len(tokens) or tokens[pos] != ")":
@@ -144,7 +172,10 @@ def self_test():
     """The expression rules, on cases that have tripped license checks before."""
     cases = {"MIT": True, "(MIT)": True, "(MPL-2.0 OR Apache-2.0)": True, "(MIT AND Zlib)": True,
              "MIT AND GPL-2.0": False, "GPL-3.0 OR (MIT AND LGPL-2.1)": False, "LGPL-2.1 OR (MIT AND ISC)": True,
-             "GPL-2.0": False, "": False, "(MIT": False, "SEE LICENSE IN LICENSE": False, "MIT OR": False}
+             "GPL-2.0": False, "": False, "(MIT": False, "SEE LICENSE IN LICENSE": False, "MIT OR": False,
+             "Apache-2.0 WITH LLVM-exception": True, "(MIT AND Apache-2.0 WITH LLVM-exception)": True,
+             "GPL-2.0 WITH LLVM-exception": False, "GPL-2.0 WITH Classpath-exception-2.0": False,
+             "Apache-2.0 WITH": False, "WITH LLVM-exception": False}
     wrong = [c for c, want in cases.items() if allowed(c) != want]
     if wrong:
         sys.exit(f"notices.py: the license expression self-test failed on {wrong}")
@@ -272,11 +303,12 @@ def inside_wasm(page_root, problems):
     found = {}
     for name in sorted(seen - set(INSIDE_WASM)):
         problems.append(f"{name}: compiled into a WebAssembly module the page ships, but not in INSIDE_WASM")
-    for name, (version, lic, file, (carrier, carrier_version)) in sorted(INSIDE_WASM.items()):
+    for name, (version, lic, file, carriers) in sorted(INSIDE_WASM.items()):
+        moved = [f"{c} {v}" for c, v in carriers if INSIDE_EXCALIDRAW.get(c, ("",))[0] != v]
         if name not in seen:
             problems.append(f"{name}: listed in INSIDE_WASM, but no WebAssembly module the page ships holds it")
-        elif INSIDE_EXCALIDRAW.get(carrier, ("",))[0] != carrier_version:
-            problems.append(f"{name}: its entry was traced for {carrier} {carrier_version}, which the page no longer "
+        elif moved:
+            problems.append(f"{name}: its entry was traced for {' and '.join(moved)}, which the page no longer "
                             "carries: trace its version and license again")
         elif not allowed(lic):
             problems.append(f"{name}: license {lic!r} isn't on the allowed list")

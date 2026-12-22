@@ -107,6 +107,7 @@ Excalibook 0.2.2 is Excalidraw's editor (@excalidraw/excalidraw) in an Android a
 | dagre-d3-es | 7.0.14 | MIT |
 | dayjs | 1.11.23 | MIT |
 | dompurify | 3.5.0 | (MPL-2.0 OR Apache-2.0) |
+| Emscripten | 1.38.48 and 3.1.60 | MIT OR NCSA |
 | es-toolkit | 1.52.0 | MIT |
 | es6-promise-pool | 2.5.0 | MIT |
 | fastdom | 1.0.12 | MIT |
@@ -125,11 +126,15 @@ Excalibook 0.2.2 is Excalidraw's editor (@excalidraw/excalidraw) in an Android a
 | khroma | 2.1.0 | MIT |
 | layout-base | 1.0.2 | MIT |
 | layout-base | 2.0.1 | MIT |
+| libc++ | 8.0.0 | MIT OR NCSA |
+| libc++abi | 8.0.0 | MIT OR NCSA |
+| LLVM compiler-rt | 17.0.4 | Apache-2.0 WITH LLVM-exception |
 | lodash-es | 4.18.1 | MIT |
 | lodash.debounce | 4.0.8 | MIT |
 | lodash.throttle | 4.1.1 | MIT |
 | marked | 16.4.2 | MIT |
 | mermaid | 11.17.2 | MIT |
+| musl | 1.1.15 and 1.2.5 | MIT |
 | nanoid | 3.3.20 | MIT |
 | nanoid | 5.1.16 | MIT |
 | open-color | 1.9.1 | MIT |
