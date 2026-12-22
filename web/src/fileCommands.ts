@@ -61,6 +61,16 @@ const unlinked = (f: Incoming): Incoming => ({ name: f.name, mime: f.mime, blob:
 /** What a save back expects of a file whose version isn't known: no file has it, so the shell always answers "changed". */
 const UNKNOWN_VERSION = "unknown";
 
+/** How long a look at the drawing's file may keep another drawing waiting; after that, nobody can tell. */
+export const CHECK_LIMIT_MS = 5000;
+
+/** `answer`, or null once CHECK_LIMIT_MS have passed without it (a provider that hangs). */
+function inTime<T>(answer: Promise<T>): Promise<T | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const limit = new Promise<null>((resolve) => (timer = setTimeout(() => resolve(null), CHECK_LIMIT_MS)));
+  return Promise.race([answer, limit]).finally(() => clearTimeout(timer));
+}
+
 /** How many times a replacement asks again when the drawing changed while the question was up. */
 const ASK_AGAIN = 3;
 
@@ -85,22 +95,31 @@ export function createFileCommands(deps: {
   /**
    * Before a drawing that counts as saved is replaced: whether its file still holds it. The file
    * may have changed, moved or gone since, with no save to find it out; then the drawing counts as
-   * unsaved. A file arriving that is the drawing's own brings its version along.
+   * unsaved. Returns true when nobody can tell: the file can't be read now, or in time, or its
+   * version was never noted. That asks too, and the next replacement looks again. A file arriving
+   * that is the drawing's own brings its version along.
    */
-  async function lookAtFile(arriving: Incoming) {
+  async function lookAtFile(arriving: Incoming): Promise<boolean> {
     const link = file.linked();
-    if (!shell || !link || canvas.empty() || file.unsaved(canvas.fingerprint(), false)) return;
+    if (!shell || !link || canvas.empty() || file.unsaved(canvas.fingerprint(), false)) return false;
     const generation = file.generation();
-    if (file.isLinkedFile(arriving as ArrivingFile)) {
-      if (arriving.version !== link.version) file.notSaved(generation);
-      return;
-    }
-    if (file.unreachedLink()) await reach(shell, link.uri);
+    const compare = (version: string | undefined) => {
+      if (!link.version || !version) return true;
+      if (version !== link.version) file.notInFile(generation);
+      return false;
+    };
+    if (file.isLinkedFile(arriving as ArrivingFile)) return compare(arriving.version);
+    if (file.unreachedLink()) await inTime(reach(shell, link.uri));
+    // Lost: resumed() has decided whether it is gone. Access that was for one session asks nothing.
+    if (file.lostLink()) return false;
     const target = file.saveTarget();
-    if (!target) return; // reach() decided what losing it means
-    const found = await shell.checkFile(target.token);
-    if (found.state === "lost") file.targetLost(generation);
-    if (found.state !== "found" || found.version !== target.version) file.notSaved(generation);
+    const found = target && (await inTime(shell.checkFile(target.token)));
+    if (found?.state === "lost") {
+      file.targetLost(generation);
+      file.notInFile(generation);
+      return false;
+    }
+    return found?.state === "found" ? compare(found.version) : true;
   }
 
   /** From here until the write ends well, the drawing counts as unsaved, on the device too: the app may die in it. */
@@ -116,18 +135,19 @@ export function createFileCommands(deps: {
    */
   async function replaceWith(scene: unknown, arriving: Incoming): Promise<boolean> {
     for (let tries = 0; ; tries++) {
-      await lookAtFile(arriving);
-      if (!file.unsaved(canvas.fingerprint(), canvas.empty())) break;
+      const cantTell = await lookAtFile(arriving);
+      if (!cantTell && !file.unsaved(canvas.fingerprint(), canvas.empty())) break;
       if (tries === ASK_AGAIN) return false;
       const askedAbout = canvas.fingerprint();
       // "Reopen" only for the very file the drawing is linked to; any other file is "Open".
       const same = file.isLinkedFile(arriving as ArrivingFile);
-      const reopenBody = file.savedNowhere() ? strings.reopenUnsavedBody : strings.reopenBody;
-      // A drawing with a file that doesn't hold it may have no changes of its own.
-      const openBody = file.savedNowhere() && file.linked() ? strings.openUnfiledBody : strings.openBody;
+      // A drawing whose file isn't known to hold it may have no changes of its own to speak of.
+      const doubtful = cantTell || (file.savedNowhere() && !!file.linked());
+      const body = (changes: string, unfiled: string) =>
+        !doubtful ? changes : file.isUnfiled() ? unfiled : strings.openUnknownBody;
       const question = same
-        ? { title: strings.reopenTitle(arriving.name), body: reopenBody, yes: strings.reopen, no: strings.cancel }
-        : { title: strings.openTitle(arriving.name), body: openBody, yes: strings.open, no: strings.cancel };
+        ? { title: strings.reopenTitle(arriving.name), body: body(strings.reopenBody, strings.reopenUnsavedBody), yes: strings.reopen, no: strings.cancel }
+        : { title: strings.openTitle(arriving.name), body: body(strings.openBody, strings.openUnfiledBody), yes: strings.open, no: strings.cancel };
       if (!(await ask(question))) return false;
       if (canvas.fingerprint() === askedAbout) break; // the yes was for this very drawing
     }
@@ -262,6 +282,7 @@ export function createFileCommands(deps: {
       }
       const sameDrawing = generation === file.generation();
       if (result.end === "changed" && sameDrawing) {
+        if (expect !== UNKNOWN_VERSION) file.notInFile(generation);
         const body = expect === UNKNOWN_VERSION ? strings.replaceUnknownBody : strings.replaceChangedBody;
         const yes = await ask({ title: strings.replaceTitle(target.name), body, yes: strings.replace, no: strings.cancel });
         sync();
@@ -273,6 +294,7 @@ export function createFileCommands(deps: {
       }
       if (result.end === "lost" && sameDrawing) {
         file.targetLost(generation);
+        file.notInFile(generation);
         return saveElsewhere(target.name);
       }
       file.saveBackFailed(generation);

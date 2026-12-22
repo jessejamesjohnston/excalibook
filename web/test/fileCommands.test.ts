@@ -3,7 +3,7 @@
 // fileModel.test.ts and wiring.test.tsx).
 import { describe, expect, test, vi } from "vitest";
 import { DrawingFile } from "../src/drawingFile";
-import { createFileCommands, type Canvas, type Shell } from "../src/fileCommands";
+import { CHECK_LIMIT_MS, createFileCommands, type Canvas, type Shell } from "../src/fileCommands";
 import type { FileCheck, Question, SaveAnswer, SaveResult } from "../src/android";
 import { pickFileToOpen } from "../src/openCommands";
 import { strings } from "../src/strings";
@@ -450,12 +450,70 @@ describe("a drawing whose file no longer holds it", () => {
   };
 
   test("is asked about before another replaces it, though Ctrl+S was never pressed", async () => {
-    for (const found of [{ state: "found", version: "theirs" }, { state: "lost" }, { state: "failed" }] as const) {
+    for (const found of [{ state: "found", version: "theirs" }, { state: "lost" }] as const) {
       const t = await opening(found);
       expect(t.checkFile).toHaveBeenCalledExactlyOnceWith("t");
       expect(t.questions).toEqual([{ title: 'Open "other.excalidraw"?', body: strings.openUnfiledBody, yes: "Open", no: "Cancel" }]);
       expect(t.canvas.replace).not.toHaveBeenCalled();
     }
+  });
+
+  const cantTell = { title: 'Open "other.excalidraw"?', body: strings.openUnknownBody, yes: "Open", no: "Cancel" };
+
+  test("when the file can't be read, the question says Excalibook can't tell, and the next Open looks again", async () => {
+    let found: FileCheck = { state: "failed" };
+    const t = setup({ checkFile: async () => found }, { load: async () => ({ kind: "scene", scene: {}, fromImage: false }) }, () => false);
+    t.file.opened(plan, "fp", ["s1"]);
+    await t.commands.receive([other]);
+    expect(t.questions).toEqual([cantTell]);
+    expect(t.file.unsaved("fp", false)).toBe(false);
+    found = { state: "found", version: "v1" };
+    await t.commands.receive([other]);
+    expect(t.questions).toHaveLength(1);
+    expect(t.canvas.replace).toHaveBeenCalledOnce();
+  });
+
+  test("a file whose version was never noted (saved with 0.2.2) is one Excalibook can't tell about, by another file or its own", async () => {
+    const t = setup({ checkFile: async () => ({ state: "found", version: "v1" }), saveBack: sharedFiles({ t: "v1" }) },
+      { load: async () => ({ kind: "scene", scene: {}, fromImage: false }), serialize: () => new Blob(["mine"]) }, () => false);
+    t.file.opened({ ...plan, version: "" }, "fp", ["s1"]);
+    await t.commands.receive([other]);
+    await t.commands.receive([{ ...plan, mime: "", blob: new Blob(["{}"]) }]);
+    await t.commands.save(); // "Replace?", answered Cancel: still nobody knows
+    await t.commands.receive([other]);
+    expect(t.questions.map((q) => q.body)).toEqual([strings.openUnknownBody, strings.openUnknownBody, strings.replaceUnknownBody, strings.openUnknownBody]);
+    expect(t.canvas.replace).not.toHaveBeenCalled();
+  });
+
+  test("a check that doesn't answer in a few seconds is a file Excalibook can't tell about; the Open doesn't hang", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const never = () => new Promise<never>(() => {});
+      for (const waiting of [false, true]) {
+        const t = setup({ checkFile: never, requestResume: never }, {}, () => false);
+        if (waiting) void t.commands.restore({ link: { uri: plan.uri, name: plan.name, place: "", version: "v1", kept: true }, savedHash: "fp" });
+        else t.file.opened(plan, "fp", ["s1"]);
+        const sceneCanvas = t.canvas as { load: Canvas["load"] };
+        sceneCanvas.load = async () => ({ kind: "scene", scene: {}, fromImage: false });
+        const opening = t.commands.receive([other]);
+        await vi.waitFor(() => expect(vi.getTimerCount()).toBe(1));
+        await vi.advanceTimersByTimeAsync(CHECK_LIMIT_MS);
+        await opening;
+        expect(t.questions).toEqual([cantTell]);
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test("a file only closed to Excalibook, once Ctrl+S said so: opening another drawing asks", async () => {
+    const t = setup({ requestResume: async () => ({ token: "", gone: false, name: "", place: "" }) },
+      { load: async () => ({ kind: "scene", scene: {}, fromImage: false }) }, () => false);
+    await t.commands.restore({ link: { uri: plan.uri, name: plan.name, place: "", version: "v1", kept: false }, savedHash: "fp" });
+    await t.commands.save();
+    await t.commands.receive([other]);
+    expect(t.questions.map((q) => q.body)).toEqual([strings.lostBody, strings.openUnknownBody]);
+    expect(t.canvas.replace).not.toHaveBeenCalled();
   });
 
   test("a file that still holds it is replaced without a question", async () => {

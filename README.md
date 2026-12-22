@@ -213,7 +213,7 @@ system's Save dialog, Back, and the window's colors. There is no native code and
 
 Every build runs the tests first and stops on a warning:
 
-- **The page's unit tests** (Vitest, 589 tests): the unsaved-changes fingerprint, the drawing,
+- **The page's unit tests** (Vitest, 595 tests): the unsaved-changes fingerprint, the drawing,
   images, library and view kept in IndexedDB, what startup does with a drawing it can't read,
   autosave, Save as, the channel to the Android side, Settings and its update row, the dialogs' keyboard handling and
   contrast, and the string-style test over the app's own text. Which file Ctrl+S writes to is
@@ -222,7 +222,7 @@ Every build runs the tests first and stops on a warning:
   and answers arriving in any order, storage saves at any moment, undo, restarts through the
   real storage, a drawing that can't be read, drops and pastes whose name and content disagree,
   Excalidraw replacing the drawing by itself, something else writing, moving or deleting the
-  file): 1,500 in every build, and 10,500 more on fresh seeds before this release. They cover 99.0% of the lines they measure.
+  file): 1,500 in every build, and 10,500 more on fresh seeds before this release. They cover 99.1% of the lines they measure.
   Exempt, and run in the end-to-end checks instead: the React components and hooks that wire
   that logic to Excalidraw (the `.tsx` files and `use*.ts`), and the two files that work only on
   Excalidraw's live page (`windowHooks.ts`, `images.ts`).

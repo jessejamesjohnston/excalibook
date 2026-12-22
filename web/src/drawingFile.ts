@@ -61,6 +61,8 @@ export class DrawingFile {
   /** Whether the linked file couldn't be reached when it was last tried this session. */
   private lost = false;
   private savedHash: string | null = null;
+  /** Whether the linked file is known not to hold the drawing (it changed or is gone), rather than only not known to. */
+  private unfiled = false;
   /** The one pick (Open or Save as) whose answer is awaited, by id. */
   private pick: string | null = null;
   /** The one request to get write access back after a restart, by id. */
@@ -98,6 +100,7 @@ export class DrawingFile {
     this.shapes = new Set();
     this.link = record?.link ?? null;
     this.savedHash = record?.savedHash ?? null;
+    this.unfiled = false;
     this.token = null;
     this.lost = false;
     return this.link?.uri ?? null;
@@ -119,11 +122,31 @@ export class DrawingFile {
     if (id !== this.resume) return;
     this.resume = null;
     this.lost = !token;
-    if (token) this.token = token;
-    else if (gone || this.link?.kept) this.notSaved(this.gen);
+    if (!token) {
+      if (gone || this.link?.kept) this.notInFile(this.gen);
+      return;
+    }
+    this.token = token;
+    // Only kept access comes back, so a link from before that was noted learns it here.
+    if (this.link && !this.link.kept) {
+      this.link = { ...this.link, kept: true };
+      this.changed();
+    }
   }
 
-  /** The file no longer holds the drawing `generation` was: it counts as unsaved until it is saved again. */
+  /** The file is known not to hold the drawing `generation` was: it changed or is gone. */
+  notInFile(generation: number) {
+    if (generation !== this.gen) return;
+    this.unfiled = true;
+    this.notSaved(generation);
+  }
+
+  /** Whether the linked file is known not to hold the drawing. */
+  isUnfiled(): boolean {
+    return this.unfiled;
+  }
+
+  /** The drawing `generation` was counts as unsaved until it is saved again. */
   notSaved(generation: number) {
     if (generation !== this.gen || this.savedHash === null) return;
     this.savedHash = null;
@@ -154,6 +177,7 @@ export class DrawingFile {
     this.shapes = new Set(shapes);
     this.resume = null;
     this.lost = false;
+    this.unfiled = false;
     if (file && file.token && file.uri) {
       this.link = { uri: file.uri, name: file.name, place: file.place ?? "", version: file.version ?? "", kept: file.kept ?? false };
       this.token = file.token;
@@ -174,6 +198,7 @@ export class DrawingFile {
     if (generation !== this.gen) return false;
     this.resume = null;
     this.lost = false;
+    this.unfiled = false;
     this.link = { uri: file.uri, name: file.name, place: file.place, version: file.version, kept: file.kept };
     this.token = file.token;
     this.savedHash = fingerprint;
@@ -189,6 +214,7 @@ export class DrawingFile {
   savedBack(fingerprint: string, generation: number, version: string) {
     if (generation !== this.gen) return;
     this.savedHash = fingerprint;
+    this.unfiled = false;
     if (this.link) this.link = { ...this.link, version };
     this.changed();
   }
@@ -228,6 +254,7 @@ export class DrawingFile {
   /** Forgets the link (a save back failed, the canvas became another drawing): the next Ctrl+S asks. */
   unlink() {
     this.lost = false;
+    this.unfiled = false;
     if (!this.link && !this.token) return;
     this.link = null;
     this.token = null;

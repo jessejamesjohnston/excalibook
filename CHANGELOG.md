@@ -19,10 +19,12 @@ the drawing, its name and its file; this release makes that safe when the file d
 - A drawing opened from Files is the usual case of that: Android gives Excalibook the file for one
   session. After a restart, Ctrl+S says so, then asks where to save.
 - Before another drawing takes the canvas, Excalibook looks at the file of the one on it. If the file
-  changed or is gone, or its last save failed, it asks first, since the canvas may be the only copy.
+  changed or is gone, can't be read, or didn't take the last save, it asks first, since the canvas
+  may be the only copy.
   It can't always tell: after a restart it can't look at a file that was opened from Files.
-- The first Ctrl+S after this update asks once about a drawing you had already saved, because
-  earlier versions didn't note what was in the file.
+- After this update, the first Ctrl+S on a drawing you had already saved asks before it writes, and
+  opening another drawing before that asks too, because earlier versions didn't note what was in the
+  file.
 - The editor's top row is one height, 48px, on one line: the menu button, the toolbar, the gear and
   Library, with the Library panel's own buttons on the same line. In the compact layout, the
   toolbar and the gear are.

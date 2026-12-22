@@ -460,7 +460,9 @@ harmful; files opened there are never linked and Ctrl+S always asks.
     copy. It also counts as unsaved, in storage too, from before a write over its file until the
     write ends well, since the app can end in the middle of one. And before a drawing that counts as
     saved is replaced, the page looks at its file: by `file.check` with a token, else by
-    `file.resume`, or by the version of the arriving file when that is the drawing's own. A file whose
+    `file.resume`, or by the version of the arriving file when that is the drawing's own. When the
+    file can't be read, doesn't answer within five seconds, or has no version noted, nobody can tell:
+    the page asks, says so, and looks again the next time, without calling the drawing unsaved. A file whose
     access Android kept and then took back was deleted or trashed in Files, so it holds no copy. A
     file whose access was for one session only, as one opened from Files is after a restart, may
     still hold the drawing; nobody can tell, and nothing is asked.

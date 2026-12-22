@@ -204,6 +204,22 @@ describe("after a restart", () => {
     expect(f.lostLink()?.uri).toBe("content://docs/plan");
   });
 
+  test("write access that comes back after a restart is access Android keeps, noted for a link kept before that was", () => {
+    const f = new DrawingFile();
+    f.restore(record); // kept: false, as every link from before is read
+    let heard = 0;
+    f.onChange(() => heard++);
+    f.resumed(f.beginResume(), "t2", false);
+    expect(f.record().link?.kept).toBe(true);
+    expect(heard).toBe(1); // stored with the drawing
+    f.resumed(f.beginResume(), "t3", false);
+    expect(heard).toBe(1);
+    // So a delete in Files, at a later start, is known for what it is.
+    f.restore(f.record());
+    f.resumed(f.beginResume(), "", false);
+    expect(f.unsaved("fp", false)).toBe(true);
+  });
+
   test("a lost file is forgotten with the drawing: by an Open, a Save as, or an emptied canvas", () => {
     const lost = () => {
       const f = new DrawingFile();
