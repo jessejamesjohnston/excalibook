@@ -22,10 +22,13 @@ the drawing, its name and its file; this release makes that safe when the file d
   file for one session. After a restart, Ctrl+S says so, then asks where to save.
 - The first Ctrl+S after this update asks once about a drawing you had already saved, because
   earlier versions didn't note what was in the file.
-- The menu button, the toolbar, the gear and Library are one height, 48px, on one line, in every
-  window size. The Library panel's own buttons sit on that line too.
+- The editor's top row is one height, 48px, on one line: the menu button, the toolbar, the gear and
+  Library, with the Library panel's own buttons on the same line. In the compact layout, the
+  toolbar and the gear are.
 - In a window between 730 and 812px wide, Library ran past the window's edge. It now stays inside:
   below 798px it shows its icon without the word.
+- Escape closes Excalibook's own questions, as Cancel does, and a "Saved" message no longer lies
+  over Settings.
 - With a right-to-left system language, the sentences in Settings and the startup notice end with
   their period. Before, it stood at the wrong end.
 - The open-source notices now list the parts of the Emscripten compiler that are built into the

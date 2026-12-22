@@ -44,9 +44,14 @@ def nudge(run):
     run.page.eval(f"{API}.updateScene({{ elements: {API}.getSceneElements().map(e => ({{ ...e, x: e.x + 5, version: e.version + 1 }})) }})")
 
 
+def asking(title):
+    """Whether the app's own question with `title` is on screen."""
+    return any(t == title for t, _, _ in screen_nodes())
+
+
 def question(title, answer):
     """Waits for the app's own question with `title` and taps `answer`; whether it showed and was answered."""
-    return wait_for(lambda: any(t == title for t, _, _ in screen_nodes()), 15) and tap(answer)
+    return wait_for(lambda: asking(title), 15) and tap(answer)
 
 
 def check_savefail(run):
@@ -160,7 +165,7 @@ def check_resume(run):
 
 def check_changed(run):
     """The drawing's file changed by something else while Excalibook was closed: the first Ctrl+S
-    asks. Cancel leaves the file byte for byte as it was; Replace writes the drawing, and the next
+    asks. Escape (the same as Cancel) leaves the file byte for byte as it was; Replace writes the drawing, and the next
     Ctrl+S asks nothing. Runs after resume."""
     name = f"{PREFIX}-saveas.excalidraw"
     theirs = "changed by something else"
@@ -174,20 +179,23 @@ def check_changed(run):
     run.page.wait("excalibookApp.file()?.uri ?? false", what="the drawing's file")
     nudge(run)
     press_save(run)
-    asked = question(f'Replace "{name}"?', "Cancel")
+    title = f'Replace "{name}"?'
+    asked = wait_for(lambda: asking(title), 15)
+    adb("shell", "input", "keyevent", "KEYCODE_ESCAPE")
     time.sleep(1)
+    escaped = not asking(title)
     kept = download_file(name)
     mark()
     press_save(run)
-    again = question(f'Replace "{name}"?', "Replace")
+    again = question(title, "Replace")
     wrote = wait_log("save back ok")
     replaced = download_file(name)
     nudge(run)
     mark()
     press_save(run)
     quiet = wait_log("save back ok")
-    run.ok("changed", asked and kept == theirs and again and wrote and '"xb-saveas"' in replaced and quiet,
-           f"asked {asked}, untouched after Cancel {kept == theirs}, asked again {again}, "
+    run.ok("changed", asked and escaped and kept == theirs and again and wrote and '"xb-saveas"' in replaced and quiet,
+           f"asked {asked}, Escape closed it {escaped}, untouched after it {kept == theirs}, asked again {again}, "
            f"replaced {'xb-saveas' in replaced}, the next save asked nothing {quiet}")
 
 

@@ -121,7 +121,7 @@ state, so check the weekly switch's state with TalkBack on.
 | noticeback | with the startup notice open (a stored drawing that can't be read), Back closes the notice and the window stays |
 | saveas | Ctrl+S with no file opens the Save dialog in Download; after Save the toast names the file and its folder, and the next Ctrl+S writes without a dialog |
 | resume | after a restart, the file saved through the dialog is the drawing's file again, and Ctrl+S writes to it without a dialog |
-| changed | that file changed by something else while Excalibook was closed: Ctrl+S asks, Cancel leaves its bytes as they were, Replace writes the drawing, and the save after that asks nothing |
+| changed | that file changed by something else while Excalibook was closed: Ctrl+S asks, Escape (as Cancel) leaves its bytes as they were, Replace writes the drawing, and the save after that asks nothing |
 | gone | that file deleted while Excalibook was closed: the drawing is back, Ctrl+S says the file can't be reached, and Save as makes a new one |
 | savegate | a Save dialog answer Excalibook may not write to (the debug hook `deny-write`) writes nothing and links nothing |
 | narrow | the page resized to 560x372 while open switches to Excalidraw's compact layout with the controls it shows inside the window (the compact layout has no zoom buttons), and back to the full toolbar when wide again |

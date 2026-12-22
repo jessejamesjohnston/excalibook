@@ -8,6 +8,11 @@ html, body, #root {
 body {
   font-family: system-ui, sans-serif;
 }
+/* Excalidraw's toast has a z-index above anything on the page: kept inside the editor, it can't
+   cover Settings, which opens over it. */
+.excalidraw-container {
+  isolation: isolate;
+}
 .xb-logo {
   font-family: Excalifont, Virgil, system-ui, sans-serif;
   font-size: calc(2.6rem * var(--xb-font-scale, 1));

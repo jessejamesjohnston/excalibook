@@ -4,6 +4,7 @@ package com.merrimentlabs.excalibook;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.DialogInterface;
+import android.view.KeyEvent;
 import android.webkit.JsResult;
 import android.widget.Button;
 import java.util.function.Consumer;
@@ -29,6 +30,7 @@ final class NativeDialogs {
         .setMessage(message)
         .setPositiveButton(android.R.string.ok, (d, w) -> once.answer(true))
         .setOnDismissListener(d -> once.answer(true))
+        .setOnKeyListener(NativeDialogs::escapeCancels)
         .show();
   }
 
@@ -46,6 +48,7 @@ final class NativeDialogs {
         .setPositiveButton(R.string.dialog_continue, (d, w) -> once.answer(true))
         .setNegativeButton(R.string.dialog_cancel, (d, w) -> once.answer(false))
         .setOnDismissListener(d -> once.answer(false))
+        .setOnKeyListener(NativeDialogs::escapeCancels)
         .show();
   }
 
@@ -64,6 +67,7 @@ final class NativeDialogs {
           if (asking == d) asking = null;
           once.answer(false);
         })
+        .setOnKeyListener(NativeDialogs::escapeCancels)
         .create();
     asking = dialog;
     dialog.setOnShowListener(d -> {
@@ -72,6 +76,13 @@ final class NativeDialogs {
       cancel.requestFocus();
     });
     dialog.show();
+  }
+
+  /** Escape cancels a dialog, as Back does: Android's dialogs leave the key to the app. */
+  private static boolean escapeCancels(DialogInterface dialog, int keyCode, KeyEvent event) {
+    if (keyCode != KeyEvent.KEYCODE_ESCAPE) return false;
+    if (event.getAction() == KeyEvent.ACTION_UP) dialog.cancel();
+    return true;
   }
 
   /** Takes down the page's question when the page that asked is gone: its buttons would do nothing. */
