@@ -8,10 +8,12 @@
 
 /**
  * A file on its way to the canvas: its name, type and bytes. The shell adds a token and the
- * file's address, folder and version (of its content) only when Excalibook may write to it.
+ * file's address, folder and version (of its content), and whether Android keeps the write access
+ * across restarts, only when Excalibook may write to it.
  */
 export type Incoming = {
   name: string; mime: string; blob: Blob; token: string; uri?: string; place?: string; version?: string;
+  kept?: boolean;
 };
 
 /** A yes-or-no question in the shell's own dialog, with the words for its two buttons. */
@@ -40,6 +42,8 @@ export const PROTOCOL = {
   pickDone: "pick.done",
   fileResume: "file.resume",
   fileResumed: "file.resumed",
+  fileCheck: "file.check",
+  fileChecked: "file.checked",
   linkOpen: "link.open",
   updateCheck: "update.check",
   updateWeekly: "update.weekly",
@@ -141,7 +145,7 @@ function onMessage(e: MessageEvent) {
       finishFile();
       receiving = {
         name: str(m.name) || "file", mime: str(m.mime), token: str(m.token),
-        ...(str(m.token) && str(m.uri) ? { uri: str(m.uri), place: str(m.place), version: str(m.version) } : {}), parts: [],
+        ...(str(m.token) && str(m.uri) ? { uri: str(m.uri), place: str(m.place), version: str(m.version), kept: m.kept === "true" } : {}), parts: [],
       };
       break;
     case PROTOCOL.openFailed:
@@ -158,6 +162,12 @@ function onMessage(e: MessageEvent) {
       const waiting = resumeAnswers.get(str(m.id));
       resumeAnswers.delete(str(m.id));
       waiting?.({ token: str(m.token), gone: m.gone === "true", name: str(m.name), place: str(m.place) });
+      break;
+    }
+    case PROTOCOL.fileChecked: {
+      const waiting = checkAnswers.get(str(m.id));
+      checkAnswers.delete(str(m.id));
+      waiting?.(fileCheck(m));
       break;
     }
     case PROTOCOL.writebackDone:
@@ -215,7 +225,7 @@ const afterReady: Record<string, unknown>[] = [];
 export type OpenAnswer = { outcome: "picked"; files: Incoming[] } | { outcome: "canceled" | "failed" };
 /** What Save as's dialog gave: a file to write (a token only when Excalibook may), or how it ended. */
 export type SaveAnswer =
-  | { outcome: "picked"; token: string; uri: string; name: string; place: string }
+  | { outcome: "picked"; token: string; uri: string; name: string; place: string; kept: boolean }
   | { outcome: "canceled" | "failed" };
 
 const openAnswers = new Map<string, (a: OpenAnswer) => void>();
@@ -236,7 +246,8 @@ function pickDone(m: Message) {
   }
   // An Open that picked a file answers with the file's batch instead.
   open?.({ outcome: "failed" });
-  save?.({ outcome: "picked", token: str(m.token), uri: str(m.uri), name: str(m.name), place: str(m.place) });
+  save?.({ outcome: "picked", token: str(m.token), uri: str(m.uri), name: str(m.name), place: str(m.place),
+    kept: m.kept === "true" });
 }
 
 /** Asks the shell for the system's Open dialog; the answer carries `id` back, and only it is taken. */
@@ -268,6 +279,26 @@ export function requestResume(id: string, uri: string): Promise<ResumeAnswer> {
     const request = { type: PROTOCOL.fileResume, id, uri };
     if (readySent) send(request);
     else afterReady.push(request);
+  });
+}
+
+/** What the shell finds at a file it gave a token for: its version now, nothing it can reach, or an error. */
+export type FileCheck = { state: "found"; version: string } | { state: "lost" } | { state: "failed" };
+const checkAnswers = new Map<string, (c: FileCheck) => void>();
+let checks = 0;
+
+/** The shell's answer, read strictly: anything it doesn't say plainly is an error. */
+function fileCheck(m: Message): FileCheck {
+  if (m.state === "found" && str(m.version)) return { state: "found", version: str(m.version) };
+  return m.state === "lost" ? { state: "lost" } : { state: "failed" };
+}
+
+/** Asks what the file behind `token` holds now. Writes nothing. */
+export function checkFile(token: string): Promise<FileCheck> {
+  const id = `c${++checks}-${Math.random().toString(36).slice(2)}`;
+  return new Promise((resolve) => {
+    checkAnswers.set(id, resolve);
+    send({ type: PROTOCOL.fileCheck, id, token });
   });
 }
 

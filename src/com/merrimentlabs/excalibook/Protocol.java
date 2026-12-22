@@ -26,6 +26,8 @@ final class Protocol {
   static final String PICK_SAVE = "pick.save";
   /** After a restart: write access to the drawing's file asked back, by its address. */
   static final String FILE_RESUME = "file.resume";
+  /** What the drawing's file holds now, asked by its token before the canvas is replaced; answered with file.checked. */
+  static final String FILE_CHECK = "file.check";
   /** A link to open outside (a link on a shape, Help, About), by the rule of Routes.outbound. */
   static final String LINK_OPEN = "link.open";
   /** Settings' "Check for updates": the shell asks GitHub once and answers update.result. */
@@ -54,6 +56,8 @@ final class Protocol {
   static final String PICK_DONE = "pick.done";
   /** The answer to file.resume, with its id: a token, or "" when the file can't be written. */
   static final String FILE_RESUMED = "file.resumed";
+  /** The answer to file.check, with its id: found (with the version), lost or failed. */
+  static final String FILE_CHECKED = "file.checked";
   /** A check's answer: outcome (available, latest, none, offline or failed) and, when available, version. */
   static final String UPDATE_RESULT = "update.result";
   /** The weekly switch ("true" or "false"), notifications (on, ask or off) and askOwed ("true" or "false"). */

@@ -37,6 +37,8 @@ final class Bridge implements WebViewCompat.WebMessageListener {
 
     void resume(Page page, String id, String uri);
 
+    void checkFile(Page page, String id, String token);
+
     void openLink(Page page, String url);
 
     void updateCheck(Page page);
@@ -114,6 +116,9 @@ final class Bridge implements WebViewCompat.WebMessageListener {
         break;
       case Protocol.FILE_RESUME:
         handler.resume(page, m.optString("id"), m.optString("uri"));
+        break;
+      case Protocol.FILE_CHECK:
+        handler.checkFile(page, m.optString("id"), m.optString("token"));
         break;
       case Protocol.LINK_OPEN:
         handler.openLink(page, m.optString("url"));

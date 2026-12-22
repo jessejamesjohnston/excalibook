@@ -4,7 +4,7 @@
 // drawing belongs to is drawingFile.ts's; this module only follows its rules, and is what the page
 // (useFileCommands.ts) and the model test (test/fileModel.test.ts) both drive.
 import type { ArrivingFile, DrawingFile, FileRecord } from "./drawingFile";
-import { ANY_VERSION, type Incoming, type OpenAnswer, type Question, type ResumeAnswer, type SaveAnswer, type SaveResult } from "./android";
+import { ANY_VERSION, type FileCheck, type Incoming, type OpenAnswer, type Question, type ResumeAnswer, type SaveAnswer, type SaveResult } from "./android";
 import { saveFailedMessage } from "./messages";
 import { baseName } from "./names";
 import { strings } from "./strings";
@@ -45,6 +45,7 @@ export interface Shell {
   requestOpen(id: string): Promise<OpenAnswer>;
   requestSaveTarget(id: string, name: string): Promise<SaveAnswer>;
   requestResume(id: string, uri: string): Promise<ResumeAnswer>;
+  checkFile(token: string): Promise<FileCheck>;
   saveBack(token: string, blob: Blob, expect: string): Promise<SaveResult>;
 }
 
@@ -69,8 +70,10 @@ export function createFileCommands(deps: {
   shell: Shell | null;
   browser: BrowserFiles;
   ask: (q: Question) => Promise<boolean>;
+  /** Stores the drawing with its file record now, on the device; resolves when that is done or has failed. */
+  keep: () => Promise<void>;
 }) {
-  const { canvas, file, shell, browser, ask } = deps;
+  const { canvas, file, shell, browser, ask, keep } = deps;
 
   /**
    * Reads the canvas's shapes into the link's rules before work that finished later touches the
@@ -80,21 +83,51 @@ export function createFileCommands(deps: {
   const sync = () => file.sceneChanged(canvas.shapes());
 
   /**
+   * Before a drawing that counts as saved is replaced: whether its file still holds it. The file
+   * may have changed, moved or gone since, with no save to find it out; then the drawing counts as
+   * unsaved. A file arriving that is the drawing's own brings its version along.
+   */
+  async function lookAtFile(arriving: Incoming) {
+    const link = file.linked();
+    if (!shell || !link || canvas.empty() || file.unsaved(canvas.fingerprint(), false)) return;
+    const generation = file.generation();
+    if (file.isLinkedFile(arriving as ArrivingFile)) {
+      if (arriving.version !== link.version) file.notSaved(generation);
+      return;
+    }
+    if (file.unreachedLink()) await reach(shell, link.uri);
+    const target = file.saveTarget();
+    if (!target) return; // reach() decided what losing it means
+    const found = await shell.checkFile(target.token);
+    if (found.state === "lost") file.targetLost(generation);
+    if (found.state !== "found" || found.version !== target.version) file.notSaved(generation);
+  }
+
+  /** From here until the write ends well, the drawing counts as unsaved, on the device too: the app may die in it. */
+  async function beforeWriting(generation: number) {
+    file.notSaved(generation);
+    await keep();
+  }
+
+  /**
    * The one way the page replaces the drawing: asks first when that would lose work (and asks
    * again if the drawing changed while the question was up), drops the old drawing's link, and
    * starts a new undo history (canvas.replace).
    */
   async function replaceWith(scene: unknown, arriving: Incoming): Promise<boolean> {
     for (let tries = 0; ; tries++) {
+      await lookAtFile(arriving);
       if (!file.unsaved(canvas.fingerprint(), canvas.empty())) break;
       if (tries === ASK_AGAIN) return false;
       const askedAbout = canvas.fingerprint();
       // "Reopen" only for the very file the drawing is linked to; any other file is "Open".
       const same = file.isLinkedFile(arriving as ArrivingFile);
       const reopenBody = file.savedNowhere() ? strings.reopenUnsavedBody : strings.reopenBody;
+      // A drawing with a file that doesn't hold it may have no changes of its own.
+      const openBody = file.savedNowhere() && file.linked() ? strings.openUnfiledBody : strings.openBody;
       const question = same
         ? { title: strings.reopenTitle(arriving.name), body: reopenBody, yes: strings.reopen, no: strings.cancel }
-        : { title: strings.openTitle(arriving.name), body: strings.openBody, yes: strings.open, no: strings.cancel };
+        : { title: strings.openTitle(arriving.name), body: openBody, yes: strings.open, no: strings.cancel };
       if (!(await ask(question))) return false;
       if (canvas.fingerprint() === askedAbout) break; // the yes was for this very drawing
     }
@@ -179,17 +212,16 @@ export function createFileCommands(deps: {
     const generation = file.generation();
     const fingerprint = canvas.fingerprint();
     const bytes = canvas.serialize();
+    if (answer.uri === file.linked()?.uri) await beforeWriting(generation);
     // The person just chose this file, and the Save dialog asks before taking one that exists.
     const result = await shell.saveBack(answer.token, bytes, ANY_VERSION);
     if (result.end !== "saved") {
       const damaged = result.end === "failed" && result.damaged;
-      // Over the drawing's own file, that write may have cost it the copy the file held.
-      if (damaged && answer.uri === file.linked()?.uri) file.notSaved(generation);
       canvas.toast(damaged ? strings.saveBackDamaged(answer.name) : strings.saveFailed);
       return;
     }
     sync();
-    const target = { token: answer.token, uri: answer.uri, name: answer.name, place: answer.place, version: result.version };
+    const target = { token: answer.token, uri: answer.uri, name: answer.name, place: answer.place, version: result.version, kept: answer.kept };
     // A canvas that became another drawing meanwhile isn't linked to the file the old one went to.
     if (file.savedAs(target, fingerprint, generation)) canvas.setName(baseName(answer.name));
     canvas.toast(savedMessage(answer.name, answer.place));
@@ -207,7 +239,11 @@ export function createFileCommands(deps: {
     if (shell && unreached) {
       await reach(shell, unreached.uri);
       sync();
-      if (file.lostLink()) return saveElsewhere(unreached.name);
+      if (file.lostLink()) {
+        // Whatever closed it, the person is about to hear it isn't saved: replacing the canvas asks.
+        file.notSaved(file.generation());
+        return saveElsewhere(unreached.name);
+      }
     }
     const target = file.saveTarget();
     if (!shell || !target) return saveAs();
@@ -215,7 +251,9 @@ export function createFileCommands(deps: {
     for (;;) {
       const generation = file.generation();
       const fingerprint = canvas.fingerprint();
-      const result = await shell.saveBack(target.token, canvas.serialize(), expect);
+      const bytes = canvas.serialize();
+      await beforeWriting(generation);
+      const result = await shell.saveBack(target.token, bytes, expect);
       sync();
       if (result.end === "saved") {
         file.savedBack(fingerprint, generation, result.version);
@@ -223,8 +261,6 @@ export function createFileCommands(deps: {
         return;
       }
       const sameDrawing = generation === file.generation();
-      // Whatever kept it out, the drawing isn't in its file: replacing the canvas asks from now on.
-      file.notSaved(generation);
       if (result.end === "changed" && sameDrawing) {
         const body = expect === UNKNOWN_VERSION ? strings.replaceUnknownBody : strings.replaceChangedBody;
         const yes = await ask({ title: strings.replaceTitle(target.name), body, yes: strings.replace, no: strings.cancel });

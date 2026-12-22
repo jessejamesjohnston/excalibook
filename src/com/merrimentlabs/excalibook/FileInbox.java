@@ -140,6 +140,8 @@ final class FileInbox {
     /** Whether the file may be the drawing's link (content, write access granted), and its folder. */
     boolean linkable;
     String place = "";
+    /** Whether Android keeps the write access across restarts. */
+    boolean kept;
     /** The version of its bytes (SaveWrite.version), for a file that may be the drawing's link. */
     String version = "";
     /** 0 when the bytes are good, else the toast's string resource. */
@@ -166,7 +168,7 @@ final class FileInbox {
     if (r.linkable) {
       // Write access kept across restarts where the provider offers it (the system's dialogs
       // do); the page asks for it back by address (file.resume) and the shell checks it then.
-      ProviderFiles.keepAccess(resolver, uri);
+      r.kept = ProviderFiles.keepAccess(resolver, uri);
       r.place = placeOf.apply(uri);
     }
     if (size > Protocol.MAX_FILE_BYTES) {
@@ -198,7 +200,7 @@ final class FileInbox {
     String token = r.linkable ? page.tokens.add(r.uri) : "";
     page.send(Protocol.OPEN_FILE, "name", r.name, "mime", r.mime, "token", token,
         "uri", token.isEmpty() ? "" : r.uri.toString(), "place", token.isEmpty() ? "" : r.place,
-        "version", token.isEmpty() ? "" : r.version);
+        "version", token.isEmpty() ? "" : r.version, "kept", Boolean.toString(!token.isEmpty() && r.kept));
     for (int at = 0; at < r.bytes.length; at += Protocol.CHUNK_BYTES) {
       page.sendBytes(Arrays.copyOfRange(r.bytes, at, Math.min(r.bytes.length, at + Protocol.CHUNK_BYTES)));
     }

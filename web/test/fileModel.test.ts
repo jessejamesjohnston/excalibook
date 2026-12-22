@@ -29,6 +29,7 @@ class PageSubject implements Subject {
   async load() {
     vi.resetModules();
     this.shell.install();
+    this.shell.starting = true;
     const [{ DrawingFile }, fc, android, storage, restore, keeperM, queueM, kept, routes] = await Promise.all([
       import("../src/drawingFile"), import("../src/fileCommands"), import("../src/android"), import("../src/storage"),
       import("../src/restore"), import("../src/recordKeeper"), import("../src/commandQueue"),
@@ -69,6 +70,7 @@ class PageSubject implements Subject {
         this.asked = true;
         return this.answerYes;
       },
+      keep: () => storageSave(),
     });
     const queue = queueM.createCommandQueue();
     const startup = await restore.restoreStored(storage, [0]);
@@ -80,6 +82,7 @@ class PageSubject implements Subject {
       if (startup.autosave && latest) await storage.saveScene(...(latest() as Parameters<typeof storage.saveScene>));
     };
     await settle();
+    this.shell.starting = false;
     return { file, commands, queue, storage, kept, routes, storageSave };
   }
 
@@ -113,7 +116,6 @@ class PageSubject implements Subject {
     this.asked = false;
     this.shell.writes = [];
     this.shell.overwrote = null;
-    this.shell.saving = a.kind === "ctrlS";
     this.shell.saveDialogShown = false;
     const person = !["complete", "storageSave", "restart", "restartUnreadable", "revoke", "move", "back", "outside"].includes(a.kind);
     if (person) this.canvas.deliver();
@@ -136,7 +138,10 @@ class PageSubject implements Subject {
         break;
       }
       case "storageSave": await this.page.storageSave(); break;
-      case "restart": this.page = await this.load(); break;
+      case "restart":
+        if (a.torn) this.shell.tear();
+        this.page = await this.load();
+        break;
       case "restartUnreadable": {
         await this.page.storage.keptKeys(); // the database exists
         await new Promise<void>((resolve, reject) => {
@@ -162,12 +167,12 @@ class PageSubject implements Subject {
         break;
       }
       case "drop": case "paste": this.transfer(a); break;
-      case "move": this.shell.gone[a.file] = true; this.shell.usable[a.file] = false; break;
+      case "move": this.shell.gone[a.file] = !a.revoked; this.shell.usable[a.file] = false; break;
       case "revoke": this.shell.usable[a.file] = false; break;
       case "back": this.shell.gone[a.file] = false; this.shell.usable[a.file] = true; break;
       case "outside": this.shell.changeOutside(a.file); break;
     }
-    await settle(a.kind === "ctrlS" ? 8 : 4);
+    await settle(["ctrlS", "complete", "drop"].includes(a.kind) ? 12 : 4);
     const asked = this.asked || this.shell.saveDialogShown;
     const kept = (await this.page.storage.keptKeys()).length;
     return {
@@ -322,10 +327,36 @@ describe("the drawing's file link", () => {
     expect(await run([...savedToA, S({ kind: "outside", file: "A" }), S({ kind: "ctrlS", yes: false }), S({ kind: "complete", pick: 0, ok: true }), ...open])).toBeNull();
     // Gone, found out by a save.
     expect(await run([...savedToA, S({ kind: "move", file: "A" }), S({ kind: "ctrlS", yes: false }), S({ kind: "complete", pick: 0, ok: true }), ...open])).toBeNull();
-    // Gone, found out at a start.
-    expect(await run([...savedToA, S({ kind: "storageSave" }), S({ kind: "move", file: "A" }), S({ kind: "restart" }), S({ kind: "complete", pick: 0, ok: true }), ...open])).toBeNull();
+    // Gone, found out at a start, whether the provider says so or Android only took the access back (a delete in Files).
+    for (const revoked of [false, true]) {
+      expect(await run([...savedToA, S({ kind: "storageSave" }), S({ kind: "move", file: "A", revoked }), S({ kind: "restart" }), S({ kind: "complete", pick: 0, ok: true }), ...open])).toBeNull();
+    }
     // A write that failed.
     expect(await run([...savedToA, S({ kind: "ctrlS", yes: false }), S({ kind: "complete", pick: 0, ok: false }), ...open])).toBeNull();
+  });
+
+  test("a drawing whose file changed or went away with no Ctrl+S since is asked about too: the file is looked at before the canvas is replaced", async () => {
+    const drop = S({ kind: "drop", name: "drawing.excalidraw", content: "scene", yes: false });
+    for (const lost of [S({ kind: "outside", file: "A" }), S({ kind: "move", file: "A" }), S({ kind: "move", file: "A", revoked: true })]) {
+      expect(await run([...savedToA, lost, drop])).toBeNull();
+      expect(await run([...savedToA, lost, S({ kind: "open", file: "B", yes: false }), S({ kind: "complete", pick: 0, ok: true })])).toBeNull();
+    }
+    // The file itself, opened again after something else changed it.
+    expect(await run([...savedToA, S({ kind: "outside", file: "A" }), S({ kind: "open", file: "A", yes: false }), S({ kind: "complete", pick: 0, ok: true })])).toBeNull();
+    // Still in its file: nothing is asked.
+    expect(await run([...savedToA, drop])).toBeNull();
+    // Opened from Files, whose access ends with the session: still in its file, so far as anyone can tell.
+    expect(await run([S({ kind: "open", file: "S", yes: true }), S({ kind: "complete", pick: 0, ok: true }), S({ kind: "storageSave" }),
+      S({ kind: "restart" }), S({ kind: "complete", pick: 0, ok: true }), drop])).toBeNull();
+  });
+
+  test("a write the app died in the middle of leaves the drawing unsaved, so replacing it asks", async () => {
+    for (const again of [S({ kind: "ctrlS", yes: true }), S({ kind: "saveAs", file: "A" })]) {
+      expect(await run([
+        ...savedToA, S({ kind: "storageSave" }), S({ kind: "draw" }), again, S({ kind: "restart", torn: true }), S({ kind: "complete", pick: 0, ok: true }),
+        S({ kind: "drop", name: "drawing.excalidraw", content: "scene", yes: false }),
+      ])).toBeNull();
+    }
   });
 
   test("a yes replaces the content found, and a change since the question is asked about again", async () => {

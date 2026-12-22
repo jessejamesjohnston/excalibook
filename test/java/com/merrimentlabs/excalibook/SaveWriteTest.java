@@ -146,6 +146,26 @@ final class SaveWriteTest {
     }
   }
 
+  public static void lookingAtAFileGivesItsBytesOrSaysWhyNotAndWritesNothing() {
+    MemoryFile f = new MemoryFile("theirs");
+    Check.equal("theirs", new String(SaveWrite.look(f).bytes, StandardCharsets.UTF_8), "its bytes");
+    MemoryFile empty = new MemoryFile("");
+    Check.equal(0, SaveWrite.look(empty).bytes.length, "an empty file is found, not lost");
+    MemoryFile gone = new MemoryFile("x");
+    gone.readFails = new FileNotFoundException("no such document");
+    MemoryFile revoked = new MemoryFile("x");
+    revoked.readRefused = new SecurityException("no grant");
+    for (MemoryFile lost : new MemoryFile[] {gone, revoked}) {
+      Check.equal(null, SaveWrite.look(lost).bytes, "no bytes");
+      Check.that(SaveWrite.look(lost).lost, "lost");
+    }
+    MemoryFile broken = new MemoryFile("x");
+    broken.readFails = new IOException("network");
+    Check.equal(null, SaveWrite.look(broken).bytes, "no bytes");
+    Check.that(!SaveWrite.look(broken).lost, "an error, not a loss");
+    for (MemoryFile each : new MemoryFile[] {f, empty, gone, revoked, broken}) Check.equal(0, each.writes, "nothing written");
+  }
+
   public static void aProviderThatFailsAnyOtherWayFailsTheSaveWithoutAWrite() {
     MemoryFile broken = new MemoryFile("x");
     broken.readFails = new IOException("network");

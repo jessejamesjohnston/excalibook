@@ -93,6 +93,8 @@ export const strings = {
   cantOpen: (name: string) => `Couldn't open ${name}. Excalibook opens Excalidraw drawings, libraries, and images.`,
   openTitle: (name: string) => `Open "${name}"?`,
   openBody: "The drawing on the canvas has changes that aren't saved. Save it first if you want to keep them.",
+  /** The same, for a drawing whose own file changed, is gone, or didn't take its last save. */
+  openUnfiledBody: "The drawing on the canvas isn't in its file any more. Save it first if you want to keep it.",
   open: "Open",
   /** The system's Open dialog failed (not canceled). */
   openFailed: "Couldn't open the file. Try again.",

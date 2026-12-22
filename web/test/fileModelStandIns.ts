@@ -3,7 +3,7 @@
 // real magic numbers, a canvas that behaves as Excalidraw does where the page meets it (reports
 // changes after the fact, keeps deleted shapes, handles what the page leaves to it), and a shell
 // that speaks the real messages and holds its answers until the sequence lets them through.
-import { FILES, outsideContent, startContent, type Content, type FileId, type Name } from "./fileModel";
+import { FILES, keepsAccess, outsideContent, startContent, type Content, type FileId, type Name } from "./fileModel";
 
 const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
@@ -126,17 +126,17 @@ export class FakeShell {
   listeners: ((e: MessageEvent) => void)[] = [];
   tokens = new Map<string, FileId>();
   persisted = new Set<FileId>();
-  usable: Record<FileId, boolean> = { A: true, B: true, R: true, P: true };
-  gone: Record<FileId, boolean> = { A: false, B: false, R: false, P: false };
-  /** Ctrl+S is under way: the write access it asks for is answered at once, not held. */
-  saving = false;
+  usable: Record<FileId, boolean> = { A: true, B: true, R: true, P: true, S: true };
+  gone: Record<FileId, boolean> = { A: false, B: false, R: false, P: false, S: false };
+  /** The page is starting: the write access it asks for is held; a command's is answered at once. */
+  starting = false;
   pending: Pending[] = [];
   dialog: { file: FileId | null; yes?: boolean } = { file: null };
   /** During one action: whether the Save dialog showed, and which files a write was started on. */
   saveDialogShown = false;
   writes: FileId[] = [];
   /** What each file holds (a file's version is its content), and what a write replaced during one action. */
-  contents: Record<FileId, string> = { A: startContent("A"), B: startContent("B"), R: startContent("R"), P: startContent("P") };
+  contents: Record<FileId, string> = { A: startContent("A"), B: startContent("B"), R: startContent("R"), P: startContent("P"), S: startContent("S") };
   overwrote: { file: FileId; content: string } | null = null;
   private outsideWrites = 0;
   private upload: { token: string; expect: string; bytes: number[] } | null = null;
@@ -153,6 +153,13 @@ export class FakeShell {
   say(m: object | ArrayBuffer) {
     const data = m instanceof ArrayBuffer ? m : JSON.stringify(m);
     for (const l of [...this.listeners]) l({ data } as MessageEvent);
+  }
+  /** The app ends in the middle of the write under way: the file holds neither drawing. */
+  tear() {
+    for (const p of this.pending) {
+      if (p.kind !== "write" || !p.works || !p.file || this.contents[p.file] === p.text) continue;
+      if (p.expect === "any" || p.expect === this.contents[p.file]) this.changeOutside(p.file);
+    }
   }
   /** Something else writes the file. */
   changeOutside(f: FileId) {
@@ -192,13 +199,19 @@ export class FakeShell {
         }
         const token = this.writable(f) ? this.mint(f) : "";
         if (token) this.persisted.add(f);
-        this.later({ type: "pick.done", id: msg.id, outcome: "picked", token, uri: token ? this.uri(f) : "", name: FILES[f].name, place: FILES[f].place });
+        this.later({ type: "pick.done", id: msg.id, outcome: "picked", token, uri: token ? this.uri(f) : "", name: FILES[f].name, place: FILES[f].place, kept: String(!!token) });
         break;
       }
       case "file.resume":
-        if (this.saving) setTimeout(() => this.resume(msg.id, msg.uri));
-        else this.pending.push({ kind: "resume", id: msg.id, uri: msg.uri });
+        if (this.starting) this.pending.push({ kind: "resume", id: msg.id, uri: msg.uri });
+        else setTimeout(() => this.resume(msg.id, msg.uri));
         break;
+      case "file.check": {
+        const f = this.tokens.get(msg.token);
+        const there = f !== undefined && this.writable(f);
+        this.later({ type: "file.checked", id: msg.id, state: there ? "found" : "lost", version: there ? this.contents[f] : "" });
+        break;
+      }
       case "writeback":
         this.upload = { token: msg.token, expect: msg.expect, bytes: [] };
         break;
@@ -230,9 +243,10 @@ export class FakeShell {
       return undefined;
     }
     const token = this.writable(p.file) ? this.mint(p.file) : "";
-    if (token) this.persisted.add(p.file);
+    if (token && keepsAccess(p.file)) this.persisted.add(p.file);
     this.say({ type: "open.begin", pick: p.id });
-    this.say({ type: "open.file", name: FILES[p.file].name, mime: "", token, uri: token ? this.uri(p.file) : "", place: FILES[p.file].place, version: token ? this.contents[p.file] : "" });
+    this.say({ type: "open.file", name: FILES[p.file].name, mime: "", token, uri: token ? this.uri(p.file) : "", place: FILES[p.file].place, version: token ? this.contents[p.file] : "",
+      kept: String(!!token && keepsAccess(p.file)) });
     this.say(bytesOf(FILES[p.file].imageExport ? "pngScene" : "scene").slice().buffer);
     this.say({ type: "open.end" });
     return p.yes;

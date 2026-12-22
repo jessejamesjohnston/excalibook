@@ -71,14 +71,17 @@ final class ProviderFiles {
   /**
    * Whether a file is in the system's trash. The media store still opens a trashed file by its
    * number, for reading and writing, and empties it 30 days later: a save there would say it was
-   * saved and then be deleted. False for a file whose provider doesn't say.
+   * saved and then be deleted. False for a file the media store can't be asked about, such as one
+   * picked under Downloads in the Open dialog (getMediaUri doesn't take that provider's addresses).
    */
   static boolean inTrash(Context context, Uri uri) {
     Uri media = mediaUri(context, uri);
     if (media == null) return false;
     try (Cursor c = context.getContentResolver().query(media, new String[] {MediaStore.MediaColumns.IS_TRASHED}, null,
         null, null)) {
-      return c != null && c.moveToFirst() && c.getInt(0) == 1;
+      if (c == null || !c.moveToFirst()) return false;
+      int column = c.getColumnIndex(MediaStore.MediaColumns.IS_TRASHED);
+      return column >= 0 && c.getInt(column) == 1;
     } catch (RuntimeException e) {
       return false; // The provider has no such column, or refuses.
     }

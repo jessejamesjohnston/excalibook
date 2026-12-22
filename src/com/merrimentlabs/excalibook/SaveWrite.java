@@ -69,22 +69,44 @@ final class SaveWrite {
     }
   }
 
-  /** Writes {@code bytes} over a file that must still be the version {@code expect}. */
-  static Outcome write(Target target, byte[] bytes, String expect) {
-    byte[] before;
+  /** What reading the file gave: its bytes, or why there are none. */
+  static final class Look {
+    static final Look LOST = new Look(null, true);
+    private static final Look FAILED = new Look(null, false);
+
+    /** Every byte of the file, or null. */
+    final byte[] bytes;
+    /** Without bytes: whether the file is gone or closed to Excalibook, rather than failing to read. */
+    final boolean lost;
+
+    private Look(byte[] bytes, boolean lost) {
+      this.bytes = bytes;
+      this.lost = lost;
+    }
+  }
+
+  /** Reads the file whole. */
+  static Look look(Target target) {
     try (InputStream in = target.read()) {
       if (in == null) {
-        AppLog.warn("save back failed: the provider offers no stream to keep a copy");
-        return Outcome.of(End.FAILED);
+        AppLog.warn("couldn't read the drawing's file: the provider offers no stream");
+        return Look.FAILED;
       }
-      before = BoundedRead.readAll(in, Protocol.MAX_FILE_BYTES);
+      return new Look(BoundedRead.readAll(in, Protocol.MAX_FILE_BYTES), false);
     } catch (FileNotFoundException | SecurityException e) {
-      AppLog.warn("save back stopped: the file is gone or closed to Excalibook", LogText.error(e));
-      return Outcome.of(End.LOST);
+      AppLog.warn("the drawing's file is gone or closed to Excalibook", LogText.error(e));
+      return Look.LOST;
     } catch (IOException | RuntimeException e) {
-      AppLog.warn("save back failed: couldn't keep a copy of the file", LogText.error(e));
-      return Outcome.of(End.FAILED);
+      AppLog.warn("couldn't read the drawing's file", LogText.error(e));
+      return Look.FAILED;
     }
+  }
+
+  /** Writes {@code bytes} over a file that must still be the version {@code expect}. */
+  static Outcome write(Target target, byte[] bytes, String expect) {
+    Look look = look(target);
+    if (look.bytes == null) return Outcome.of(look.lost ? End.LOST : End.FAILED);
+    byte[] before = look.bytes;
     if (Arrays.equals(before, bytes)) {
       AppLog.info("save back ok: the file holds these bytes already", LogValue.of(bytes.length));
       return new Outcome(End.SAVED, version(bytes));

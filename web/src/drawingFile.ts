@@ -18,7 +18,9 @@
 // - A file without write access never becomes a link.
 // - "Saved" is the drawing's fingerprint at its last completed Open or Save, kept in the record. It
 //   goes when the file is found not to hold that drawing any more (changed, gone, or a save that
-//   failed): the canvas may be its only copy, so replacing it asks.
+//   failed), and before every write over that file, until the write ends well: the canvas may be
+//   the drawing's only copy, so replacing it asks. Before the canvas is replaced, the file is
+//   looked at (fileCommands.ts).
 // - A link carries the version of the file's content at that Open or Save (the shell's hash of its
 //   bytes). Every save back names it, and the shell writes only over that very content: a file
 //   changed since by anything else is asked about first (fileCommands.ts).
@@ -29,15 +31,18 @@
 /**
  * Where a linked file is: its address for the shell, its name and folder for people, and the
  * version of its content at the drawing's last completed Open or Save ("" when that isn't known: a
- * record kept by a version of Excalibook that didn't note it).
+ * record kept by a version of Excalibook that didn't note it). `kept`: Android keeps the write access
+ * across restarts, so losing it means the file was deleted or trashed (Android takes it back then).
  */
-export type Link = { uri: string; name: string; place: string; version: string };
+export type Link = { uri: string; name: string; place: string; version: string; kept: boolean };
 
 /** What the drawing's record keeps about its file. */
 export type FileRecord = { link: Link | null; savedHash: string | null };
 
 /** A file as it arrives: with a token and address only when Excalibook may write to it. */
-export type ArrivingFile = { name: string; token: string; uri?: string; place?: string; version?: string };
+export type ArrivingFile = {
+  name: string; token: string; uri?: string; place?: string; version?: string; kept?: boolean;
+};
 
 /** What Ctrl+S may write to without asking: the linked file and the token that writes it. */
 export type SaveTarget = Link & { token: string };
@@ -106,15 +111,16 @@ export class DrawingFile {
 
   /**
    * The shell's answer to a resume: a token, or "" when the file can't be reached: then it is lost.
-   * `gone`: the provider doesn't find it, so the drawing isn't saved anywhere. (A file that is only
-   * closed to Excalibook, as one opened from Files is after a restart, still holds it.)
+   * `gone`: the provider doesn't find it. Then, or when access that was kept has been taken back,
+   * the drawing isn't saved anywhere. (A file whose access was only ever for one session, as one
+   * opened from Files is, may well still hold it.)
    */
   resumed(id: string, token: string, gone: boolean) {
     if (id !== this.resume) return;
     this.resume = null;
     this.lost = !token;
     if (token) this.token = token;
-    else if (gone) this.notSaved(this.gen);
+    else if (gone || this.link?.kept) this.notSaved(this.gen);
   }
 
   /** The file no longer holds the drawing `generation` was: it counts as unsaved until it is saved again. */
@@ -149,7 +155,7 @@ export class DrawingFile {
     this.resume = null;
     this.lost = false;
     if (file && file.token && file.uri) {
-      this.link = { uri: file.uri, name: file.name, place: file.place ?? "", version: file.version ?? "" };
+      this.link = { uri: file.uri, name: file.name, place: file.place ?? "", version: file.version ?? "", kept: file.kept ?? false };
       this.token = file.token;
     } else {
       this.link = null;
@@ -168,7 +174,7 @@ export class DrawingFile {
     if (generation !== this.gen) return false;
     this.resume = null;
     this.lost = false;
-    this.link = { uri: file.uri, name: file.name, place: file.place, version: file.version };
+    this.link = { uri: file.uri, name: file.name, place: file.place, version: file.version, kept: file.kept };
     this.token = file.token;
     this.savedHash = fingerprint;
     this.changed();

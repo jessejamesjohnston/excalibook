@@ -74,7 +74,7 @@ describe("startup", () => {
 
   test("the stored drawing and what its own record says about its file come back, with autosave on", async () => {
     const before = await relaunch();
-    const file = { link: { uri: "content://docs/plan", name: "plan.excalidraw", place: "Download", version: "v1" }, savedHash: "1:abc" };
+    const file = { link: { uri: "content://docs/plan", name: "plan.excalidraw", place: "Download", version: "v1", kept: true }, savedHash: "1:abc" };
     await before.storage.saveScene(rect("r1"), appState(), {}, file);
     const { restore: r } = await relaunch();
     const s = await r.restoreStored();

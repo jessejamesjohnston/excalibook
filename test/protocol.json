@@ -19,6 +19,8 @@
     "pickDone": "pick.done",
     "fileResume": "file.resume",
     "fileResumed": "file.resumed",
+    "fileCheck": "file.check",
+    "fileChecked": "file.checked",
     "linkOpen": "link.open",
     "updateCheck": "update.check",
     "updateWeekly": "update.weekly",

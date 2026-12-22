@@ -63,6 +63,7 @@ export function useFileCommands(
   file: DrawingFile,
   ready: boolean,
   toast: (message: string) => void,
+  keep: () => Promise<void>,
 ) {
   const toastRef = useRef(toast);
   toastRef.current = toast;
@@ -72,7 +73,8 @@ export function useFileCommands(
     shell: android.inApp ? android : null,
     browser: { pickToOpen: pickFileToOpen, saveAs: () => browserSaveAs(apiRef.current) },
     ask: android.ask,
-  }), [apiRef, file]);
+    keep,
+  }), [apiRef, file, keep]);
 
   // One batch at a time, after any batch or command still under way.
   const queue = useMemo(() => createCommandQueue(), []);

@@ -360,8 +360,8 @@ describe("the drawing's file dialogs", () => {
   test("Save as's answer carries the file to write, with a token only when the app may", async () => {
     const answer = android.requestSaveTarget("p-s", "plan.excalidraw");
     expect(app.messages().at(-1)).toEqual({ type: "pick.save", id: "p-s", name: "plan.excalidraw" });
-    app.say({ type: "pick.done", id: "p-s", outcome: "picked", token: "t", uri: "content://docs/plan", name: "plan.excalidraw", place: "Download" });
-    expect(await answer).toEqual({ outcome: "picked", token: "t", uri: "content://docs/plan", name: "plan.excalidraw", place: "Download" });
+    app.say({ type: "pick.done", id: "p-s", outcome: "picked", token: "t", uri: "content://docs/plan", name: "plan.excalidraw", place: "Download", kept: "true" });
+    expect(await answer).toEqual({ outcome: "picked", token: "t", uri: "content://docs/plan", name: "plan.excalidraw", place: "Download", kept: true });
   });
 
   test("an answer for an id no request waits for is dropped; the waiting request still gets its own", async () => {
@@ -382,6 +382,17 @@ describe("the drawing's file dialogs", () => {
     app.say({ type: "file.resumed", id: "r-other", token: "wrong", name: "x", place: "" });
     app.say({ type: "file.resumed", id: "r-1", token: "t", name: "plan.excalidraw", place: "Download" });
     expect(await answer).toEqual({ token: "t", gone: false, name: "plan.excalidraw", place: "Download" });
+    const checked = android.checkFile("tok-1");
+    const { id } = app.messages().at(-1) as { id: string };
+    expect(app.messages().at(-1)).toEqual({ type: "file.check", id, token: "tok-1" });
+    app.say({ type: "file.checked", id: "another", state: "lost" });
+    app.say({ type: "file.checked", id, state: "found", version: "v3" });
+    expect(await checked).toEqual({ state: "found", version: "v3" });
+    for (const [answer, want] of [[{ state: "lost" }, { state: "lost" }], [{ state: "found" }, { state: "failed" }], [{}, { state: "failed" }]] as const) {
+      const again = android.checkFile("tok-1");
+      app.say({ type: "file.checked", id: (app.messages().at(-1) as { id: string }).id, ...answer });
+      expect(await again).toEqual(want);
+    }
     const missing = android.requestResume("r-2", "content://docs/plan");
     app.say({ type: "file.resumed", id: "r-2", token: "", gone: "true" });
     expect(await missing).toEqual({ token: "", gone: true, name: "", place: "" });

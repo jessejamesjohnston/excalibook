@@ -212,6 +212,7 @@ JSON and types it doesn't know; the shell must do the same.
 | `pick.open` | `id`: string | The person chose Open | Open the system's Open dialog; answer with the picked file's batch carrying `id`, or `pick.done` (section 8.12). |
 | `pick.save` | `id`, `name`: strings | Save as, or Ctrl+S with no link | Open the system's Save dialog with `name`; answer `pick.done` with `id` (section 8.12). |
 | `file.resume` | `id`, `uri`: strings | The drawing's record has a link: at startup, and at Ctrl+S while the page has no token for it | Answer `file.resumed` with `id` (section 8.13). |
+| `file.check` | `id`, `token`: strings | Before another drawing replaces one that counts as saved | Read the file behind the token and answer `file.checked` with `id`; write nothing (section 8.15). |
 | `link.open` | `url`: string | A web or mail link was clicked (section 2, 12) | Open it by `Routes.outbound` (section 2, 13), or refuse and log. |
 | `update.check` | none | Settings' Check for updates row was selected | One check at a time (`UpdateCheck`, off the main thread); answer `update.result`. |
 | `update.weekly` | `on`: boolean | The row's Check weekly switch | Store it, schedule or cancel the weekly job (`Updates`), answer `update.state`. |
@@ -226,12 +227,13 @@ JSON and types it doesn't know; the shell must do the same.
 | Message | Payload | When |
 |---|---|---|
 | `open.begin` | `pick`: the id of the Open it answers, or `""` | A batch of files starts (section 6) |
-| `open.file` | `name`, `mime`, `token`, `uri`, `place`, `version`: strings (`uri`, `place` and `version` only with a token) | One file of the batch starts; its bytes follow as binary messages |
+| `open.file` | `name`, `mime`, `token`, `uri`, `place`, `version`, `kept`: strings (all after `token` only with one; `kept` is `"true"` when Android keeps the write access across restarts) | One file of the batch starts; its bytes follow as binary messages |
 | binary | ArrayBuffer, at most 4 MiB | The bytes of the current file, in order |
 | `open.failed` | none | The current file could not be read to the end; the page must drop what it received of it (section 6.6) |
 | `open.end` | none | The batch is complete |
-| `pick.done` | `id`, `outcome` (`picked`, `canceled`, `failed`); for a picked Save as `token`, `uri`, `name`, `place` | How a dialog the page asked for ended (section 8.12) |
+| `pick.done` | `id`, `outcome` (`picked`, `canceled`, `failed`); for a picked Save as `token`, `uri`, `name`, `place`, `kept` | How a dialog the page asked for ended (section 8.12) |
 | `file.resumed` | `id`, `token` (`""` for none), `gone` (`"true"` when write access was kept and the provider doesn't find the file), `name`, `place` | The answer to `file.resume` (section 8.13) |
+| `file.checked` | `id`, `state` (`found`, `lost` or `failed`), `version` (with `found`) | The answer to `file.check` |
 | `update.result` | `outcome` (`available`, `latest`, `none`, `offline`, `failed`), `version`, `shortMs`, `longMs` | A check's answer, with the message bar's times from Android's accessibility settings |
 | `update.state` | `weekly` (`"true"`/`"false"`), `notifications` (`on`, `ask`, `off`), `askOwed` (`"true"`/`"false"`) | How the switch and notifications stand; also sent on every resume |
 | `text.scale` | `scale` (the system font scale, `"1.3"`) | At ready and after every configuration change | The page sets `--xb-font-scale`, which sizes its own text, never Excalidraw's |
@@ -381,8 +383,8 @@ harmful; files opened there are never linked and Ctrl+S always asks.
    `damaged: "true"` and the log says the file may be damaged.
 7. **The reply.** `writeback.done` with the token and `ok: "true"`, or `ok: "false"` with
    `damaged` and `why`. `why` is `changed` as in item 5, `lost` when the file is gone or closed to
-   Excalibook (the provider doesn't find it or refuses access, or it is in the system's trash,
-   where the media store would still take the write and later delete it), and empty for anything else, whose
+   Excalibook (the provider doesn't find it or refuses access, or the media store says it is in the
+   trash, where it would still take the write and later delete it), and empty for anything else, whose
    reason goes only to the log; the page words the messages. On failure the token is forgotten
    (item 2), except after `changed`, where it writes the save a yes leads to.
 8. **Log lines.** Every save back logs its outcome: on success a line containing `save back ok`
@@ -455,7 +457,19 @@ harmful; files opened there are never linked and Ctrl+S always asks.
     file moved to the trash).
     Whenever the file is found not to hold the drawing any more (changed, gone, or a save that
     failed), the drawing counts as unsaved, so replacing the canvas asks first: it may be the only
-    copy. A file only closed to Excalibook after a restart, as one opened from Files is, still holds it. There is one window (`singleTask`), so two Excalibook windows
+    copy. It also counts as unsaved, in storage too, from before a write over its file until the
+    write ends well, since the app can end in the middle of one. And before a drawing that counts as
+    saved is replaced, the page looks at its file: by `file.check` with a token, else by
+    `file.resume`, or by the version of the arriving file when that is the drawing's own. A file whose
+    access Android kept and then took back was deleted or trashed in Files, so it holds no copy. A
+    file whose access was for one session only, as one opened from Files is after a restart, may
+    still hold the drawing; nobody can tell, and nothing is asked.
+    **The trash.** A trashed file is recognized in two ways: Android takes back the access when Files
+    trashes a file picked by its path, and the media store says so for the files it can be asked
+    about. It can't be asked about one picked under Downloads in the Open dialog
+    (`MediaStore.getMediaUri` doesn't take that provider's addresses), so there the shell relies on
+    the provider's own answer.
+    There is one window (`singleTask`), so two Excalibook windows
     never hold one file; another app or another device writing it is the case this covers.
 
 ## 9. When the page's renderer ends

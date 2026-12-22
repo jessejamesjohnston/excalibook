@@ -60,6 +60,21 @@ final class WriteBack {
     });
   }
 
+  /** {@code file.check}: what the file behind {@code token} holds now. Writes nothing. */
+  void check(Page page, String id, String token) {
+    if (!FileRules.isRequestId(id)) return;
+    Uri uri = page.tokens.get(token);
+    jobs.background(() -> {
+      SaveWrite.Look look = uri == null ? SaveWrite.Look.LOST : SaveWrite.look(target(uri));
+      jobs.onMain(() -> {
+        if (page != current.get()) return;
+        String state = look.bytes != null ? "found" : look.lost ? "lost" : "failed";
+        page.send(Protocol.FILE_CHECKED, "id", id, "state", state,
+            "version", look.bytes == null ? "" : SaveWrite.version(look.bytes));
+      });
+    });
+  }
+
   private void reply(Page page, String token, SaveWrite.Outcome outcome) {
     if (page != current.get()) return;
     switch (outcome.end) {

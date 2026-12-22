@@ -75,8 +75,9 @@ async function mountCommands() {
   const file = new DrawingFile();
   const editor = fakeEditor();
   const ref = { current: editor as never };
+  const keep = async () => {};
   function Harness() {
-    useFileCommands(editor as never, ref, file, true, () => {});
+    useFileCommands(editor as never, ref, file, true, () => {}, keep);
     return null;
   }
   act(() => root.render(<Harness />));

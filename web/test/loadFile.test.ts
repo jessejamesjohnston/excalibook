@@ -32,7 +32,7 @@ function open() {
   };
   const file = new DrawingFile();
   const commands = createFileCommands({
-    canvas, file, shell: {} as never, browser: { pickToOpen: async () => null, saveAs: async () => {} }, ask: async () => true,
+    canvas, file, shell: {} as never, browser: { pickToOpen: async () => null, saveAs: async () => {} }, ask: async () => true, keep: async () => {},
   });
   return { commands, file, canvas, toasts };
 }

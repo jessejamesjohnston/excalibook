@@ -55,10 +55,11 @@ final class DrawingFiles implements Pickers.PageAnswers {
       boolean linkable = FileRules.mayLink(uri.getScheme(), mayWrite.test(uri));
       String name = "";
       String place = "";
+      boolean keeps = false;
       try {
         name = ProviderFiles.facts(resolver, uri).name;
         if (linkable) {
-          ProviderFiles.keepAccess(resolver, uri);
+          keeps = ProviderFiles.keepAccess(resolver, uri);
           place = placeOf.apply(uri);
         }
       } catch (RuntimeException e) {
@@ -66,13 +67,15 @@ final class DrawingFiles implements Pickers.PageAnswers {
         linkable = false;
       }
       boolean writable = linkable;
+      boolean kept = keeps;
       String fileName = name;
       String folder = place;
       jobs.onMain(() -> {
         if (page != current.get()) return;
         String token = writable ? page.tokens.add(uri) : "";
         page.send(Protocol.PICK_DONE, "id", id, "outcome", "picked", "token", token,
-            "uri", writable ? uri.toString() : "", "name", fileName, "place", writable ? folder : "");
+            "uri", writable ? uri.toString() : "", "name", fileName, "place", writable ? folder : "",
+            "kept", Boolean.toString(writable && kept));
       });
     });
   }

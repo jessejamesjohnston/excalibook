@@ -9,7 +9,8 @@
 // access in hand, Ctrl+S saves there without asking (liveness).
 //
 // Files change under the page too: anything else may write one (`outside`), take it away (`revoke`,
-// `move`) or bring it back (`back`). A save never replaces content the page hasn't opened, saved or
+// `move`) or bring it back (`back`), and the app can end in the middle of a write (`restart`, torn).
+// A save never replaces content the page hasn't opened, saved or
 // asked about, and a file that can't be reached is said so, stays the drawing's, and is never written.
 //
 // Things happen out of order, as on a device: a Save as or Ctrl+S write, the file an Open picked
@@ -19,18 +20,22 @@
 // also replace the drawing by a route the page doesn't see (`foreignReplace`).
 
 /**
- * The files in play: two with the same name in different folders, one without write access, and
- * an image export holding a drawing (opened, it is never the drawing's file).
+ * The files in play: two with the same name in different folders, one without write access, an
+ * image export holding a drawing (opened, it is never the drawing's file), and one Android gives for
+ * this session only, as Files' Open with does: its write access is never kept across a restart.
  */
 export const FILES = {
   A: { name: "plan.excalidraw", place: "Download", writable: true, imageExport: false },
   B: { name: "plan.excalidraw", place: "Documents", writable: true, imageExport: false },
   R: { name: "plan.excalidraw", place: "Shared", writable: false, imageExport: false },
   P: { name: "plan.excalidraw.png", place: "Download", writable: true, imageExport: true },
+  S: { name: "plan.excalidraw", place: "Shared with me", writable: true, imageExport: false },
 } as const;
 export type FileId = keyof typeof FILES;
+/** Whether write access to a file is kept across a restart. */
+export const keepsAccess = (f: FileId) => f !== "S";
 const FILE_IDS = Object.keys(FILES) as FileId[];
-/** What Save as can pick: drawing files (P is only ever opened). */
+/** What Save as can pick: drawing files (P and S are only ever opened). */
 const SAVE_IDS: FileId[] = ["A", "B", "R"];
 
 /** What a dropped or pasted file holds, whatever it is called. */
@@ -54,14 +59,14 @@ export type Action =
   | { kind: "ctrlS"; yes: boolean }
   | { kind: "complete"; pick: number; ok: boolean }
   | { kind: "storageSave" }
-  | { kind: "restart" }
+  | { kind: "restart"; torn?: boolean }
   | { kind: "restartUnreadable" }
   | { kind: "saveCopy" }
   | { kind: "deleteIt"; yes: boolean }
   | { kind: "drop"; name: Name; content: Content; yes: boolean }
   | { kind: "paste"; name: Name; content: Content; yes: boolean }
   | { kind: "revoke"; file: FileId }
-  | { kind: "move"; file: FileId }
+  | { kind: "move"; file: FileId; revoked?: boolean }
   | { kind: "back"; file: FileId }
   | { kind: "outside"; file: FileId };
 
@@ -124,10 +129,10 @@ export function sequence(random: () => number, length: number): Action[] {
     () => ({ kind: "complete", pick: Math.floor(random() * 4), ok: random() < 0.8 }),
     () => ({ kind: "complete", pick: Math.floor(random() * 4), ok: random() < 0.8 }),
     () => ({ kind: "storageSave" }), () => ({ kind: "storageSave" }),
-    () => ({ kind: "restart" }), () => ({ kind: "restartUnreadable" }),
+    () => ({ kind: "restart", torn: random() < 0.5 }), () => ({ kind: "restartUnreadable" }),
     () => ({ kind: "saveCopy" }), () => ({ kind: "deleteIt", yes: yes() }),
     transfer("drop"), transfer("drop"), transfer("paste"),
-    () => ({ kind: "revoke", file: file() }), () => ({ kind: "move", file: file() }),
+    () => ({ kind: "revoke", file: file() }), () => ({ kind: "move", file: file(), revoked: random() < 0.5 }),
     () => ({ kind: "back", file: file() }), () => ({ kind: "outside", file: file() }), () => ({ kind: "outside", file: file() }),
   ];
   return Array.from({ length }, () => pick(makers)());
@@ -157,11 +162,11 @@ export class Model {
   link: Link | null = null;
   /** The version at the drawing's last completed Open or Save to a file (null: never). */
   saved: number | null = null;
-  usable: Record<FileId, boolean> = { A: true, B: true, R: true, P: true };
+  usable: Record<FileId, boolean> = { A: true, B: true, R: true, P: true, S: true };
   /** The files moved away: the provider doesn't find them, so they hold nothing for anyone. */
-  gone: Record<FileId, boolean> = { A: false, B: false, R: false, P: false };
+  gone: Record<FileId, boolean> = { A: false, B: false, R: false, P: false, S: false };
   /** What each file holds. */
-  private contents: Record<FileId, string> = { A: startContent("A"), B: startContent("B"), R: startContent("R"), P: startContent("P") };
+  private contents: Record<FileId, string> = { A: startContent("A"), B: startContent("B"), R: startContent("R"), P: startContent("P"), S: startContent("S") };
   private outsideWrites = 0;
   /** What the page last saved to its storage, as one moment: the drawing and its file record. */
   private stored: { drawing: Drawing; link: Link | null; saved: number | null } | null = null;
@@ -215,14 +220,47 @@ export class Model {
   }
 
   /**
+   * Before the canvas is replaced, the drawing's file is looked at: one that changed, or can't be
+   * reached and isn't merely closed to a new session, doesn't hold the drawing, which then counts as
+   * unsaved. The file arriving is its own look.
+   */
+  private lookAtFile(arriving: FileId | null) {
+    if (this.drawing.count === 0 || this.unsaved || !this.link) return;
+    const f = this.link.file;
+    if (arriving !== f || !this.writable(f)) {
+      if (!this.link.active) this.askAgain();
+      if (!this.link.active) return;
+      if (!this.usable[f]) {
+        this.link = { ...this.link, active: false };
+        this.saved = null;
+        return;
+      }
+    }
+    if (this.contents[f] !== this.link.seen) this.saved = null;
+  }
+
+  /** A command asks for write access again: the answer still held from the start is for nobody now. */
+  private askAgain() {
+    for (const p of this.pending) if (p.kind === "resume") p.retired = true;
+    this.reach();
+  }
+
+  /** A write is about to start: until it ends well, the drawing counts as unsaved, in storage too. */
+  private aboutToWrite() {
+    this.saved = null;
+    this.stored = { drawing: this.drawing, link: this.link, saved: null };
+  }
+
+  /**
    * A drop or paste: what the file holds decides, never its name. A pasted picture goes on the
    * canvas as a picture, even with a drawing inside (as Excalidraw's own Paste does).
    */
   private transfer(action: Extract<Action, { kind: "drop" | "paste" }>, out: Outcome): string | null {
     const replaces = action.content === "scene" || (action.content === "pngScene" && action.kind === "drop");
     if (replaces) {
+      this.lookAtFile(null);
       if (this.unsaved && !out.asked) return `${action.kind} of ${action.name} holding a drawing replaced unsaved work without asking`;
-      if (this.drawing.count === 0 && out.asked) return `${action.kind} asked over an empty canvas`;
+      if (!this.unsaved && out.asked) return `${action.kind} asked, though the drawing is saved or the canvas is empty`;
       if (this.unsaved && !action.yes) return null;
       this.replace(null);
       return null;
@@ -239,8 +277,9 @@ export class Model {
     if (!this.pending.length) return null;
     const [p] = this.pending.splice(action.pick % this.pending.length, 1);
     if (p.kind === "batch") {
+      this.lookAtFile(p.file);
       if (this.unsaved && !out.asked) return "the opened file replaced unsaved work without asking";
-      if (this.drawing.count === 0 && out.asked) return "the opened file asked over an empty canvas";
+      if (!this.unsaved && out.asked) return "the opened file asked, though the drawing is saved or the canvas is empty";
       if (this.unsaved && !p.yes) return null;
       this.replace(this.writable(p.file) && !FILES[p.file].imageExport ? p.file : null);
       return null;
@@ -257,12 +296,14 @@ export class Model {
 
   /**
    * The shell is asked for the drawing's file: with write access it can be saved to again; without,
-   * it stays the drawing's, lost. A file that is gone holds no copy, so the drawing isn't saved.
+   * it stays the drawing's, lost. A file that is gone, or whose kept access Android took back (as it
+   * does with a file deleted in Files), holds no copy, so the drawing isn't saved.
    */
   private reach() {
     if (!this.link) return;
-    this.link = { ...this.link, active: this.writable(this.link.file) };
-    if (!this.link.active && this.gone[this.link.file]) this.saved = null;
+    const f = this.link.file;
+    this.link = { ...this.link, active: this.writable(f) && keepsAccess(f) };
+    if (!this.link.active && keepsAccess(f)) this.saved = null;
   }
 
   /** A write reaches the file: over the content the page expects, or not at all. */
@@ -277,7 +318,10 @@ export class Model {
       if (!out.asked) return `${p.file} changed since it was last opened or saved, and nothing was asked`;
       this.saved = null; // the file holds something else now: the canvas may be the drawing's only copy
       // The yes was for the content found and the drawing as it is now.
-      if (p.yes) this.pending.push({ ...p, expect: before, captured: this.content, works: this.usable[p.file] });
+      if (p.yes) {
+        this.aboutToWrite();
+        this.pending.push({ ...p, expect: before, captured: this.content, works: this.usable[p.file] });
+      }
       return null;
     }
     const written = p.works && ok;
@@ -304,6 +348,14 @@ export class Model {
       if (this.link) this.link = { ...this.link, active: false };
     } else this.link = null;
     return null;
+  }
+
+  /** The app ends in the middle of the write under way: the file holds neither drawing. */
+  private tear() {
+    for (const p of this.pending) {
+      if (p.kind !== "write" || !p.works || this.contents[p.file] === savedContent(p.captured)) continue;
+      if (p.expect === null || p.expect === this.contents[p.file]) this.contents[p.file] = outsideContent(++this.outsideWrites);
+    }
   }
 
   /** The checks for one action and its outcome; then the model moves on. Returns a problem or null. */
@@ -335,13 +387,14 @@ export class Model {
         return null;
       case "saveAs":
         if (!FILES[action.file].writable || !this.usable[action.file]) return null;
+        if (this.link?.file === action.file) this.aboutToWrite();
         this.pending.push({ kind: "write", op: "saveAs", file: action.file, gen: this.gen, captured: this.content, works: true, expect: null, yes: false });
         return null;
       case "ctrlS": {
         // With no write access in hand yet, or lost, the shell is asked for the file (again).
         if (this.link && !this.link.active) {
-          for (const p of this.pending) if (p.kind === "resume") p.retired = true;
-          this.reach();
+          this.askAgain();
+          if (!this.link.active) this.saved = null; // said so: the person was told it isn't saved
         }
         const target = this.link?.active ? this.link.file : null;
         if (out.wroteWithoutAsking !== null && out.wroteWithoutAsking !== target) {
@@ -354,6 +407,7 @@ export class Model {
           return `Ctrl+S asked where to save a drawing whose file is ${target}`;
         }
         if (target !== null && out.wroteWithoutAsking === target) {
+          this.aboutToWrite();
           this.pending.push({ kind: "write", op: "ctrlS", file: target, gen: this.gen, captured: this.content,
             works: this.usable[target], expect: this.link!.seen, yes: action.yes });
         }
@@ -365,6 +419,7 @@ export class Model {
         this.stored = { drawing: this.drawing, link: this.link, saved: this.saved };
         return null;
       case "restart": {
+        if (action.torn) this.tear();
         const s = this.stored ?? { drawing: EMPTY, link: null, saved: null };
         this.drawing = s.drawing;
         this.history = [s.drawing];

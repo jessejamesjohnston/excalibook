@@ -50,7 +50,7 @@ export function App() {
   const onSaveFailed = useCallback((f: SaveFailure) => toast(saveFailedMessage(f)), [toast]);
   useEffect(() => watchSaves(() => {}, onSaveFailed), [onSaveFailed]);
   const [ready, setReady] = useState(false);
-  const { commands, open, save, saveAs } = useFileCommands(api, apiRef, file, ready, toast);
+  const { commands, open, save, saveAs } = useFileCommands(api, apiRef, file, ready, toast, flush);
   const restoreFile = useCallback((record: FileRecord | null) => void commands.restore(record), [commands]);
   const { initialData, restored, notice } = useStoredDrawing(enable, restoreFile);
   useEffect(() => setReady(restored !== "loading"), [restored]);

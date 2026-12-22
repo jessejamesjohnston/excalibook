@@ -144,7 +144,9 @@ since the bytes are in hand anyway. Size and modified time aren't used: provider
 leave them out or round them, and the content is the thing that would be lost. If a save back fails while the canvas is still that drawing,
 the page drops its link to the file, so the next Ctrl+S asks where to save. A file that is gone
 or closed to Excalibook is different: the link stays, unwritten, and Ctrl+S tries it again, then
-says the file can't be reached and offers Save as. Without write
+says the file can't be reached and offers Save as. Before another drawing replaces a saved one, the
+page looks at the saved one's file the same way (`file.check`), and asks when it doesn't hold the
+drawing any more. Without write
 access, Save asks where to save. The save dialog
 starts in Download (`EXTRA_INITIAL_URI`).
 

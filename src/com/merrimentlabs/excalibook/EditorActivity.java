@@ -267,6 +267,11 @@ public final class EditorActivity extends Activity implements Bridge.Handler, Ga
   }
 
   @Override
+  public void checkFile(Page page, String id, String token) {
+    writeBack.check(page, id, token);
+  }
+
+  @Override
   public void openLink(Page page, String url) {
     if (page == host.current()) openLink(url);
   }

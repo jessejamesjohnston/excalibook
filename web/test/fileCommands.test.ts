@@ -4,7 +4,7 @@
 import { describe, expect, test, vi } from "vitest";
 import { DrawingFile } from "../src/drawingFile";
 import { createFileCommands, type Canvas, type Shell } from "../src/fileCommands";
-import type { Question, SaveAnswer, SaveResult } from "../src/android";
+import type { FileCheck, Question, SaveAnswer, SaveResult } from "../src/android";
 import { pickFileToOpen } from "../src/openCommands";
 import { strings } from "../src/strings";
 
@@ -21,12 +21,13 @@ function setup(shell: Partial<Shell> | null, canvasOver: Partial<Canvas> = {}, a
     insertImage: vi.fn(async () => {}), toast: (m) => void toasts.push(m), ...canvasOver,
   };
   const browser = { pickToOpen: vi.fn(async () => null), saveAs: vi.fn(async () => {}) };
+  const keep = vi.fn(async () => {});
   const file = new DrawingFile();
   const commands = createFileCommands({ canvas, file, shell: shell as Shell | null, browser, ask: async (q) => {
     questions.push(q);
     return answer(q);
-  } });
-  return { questions, commands, file, canvas, browser, toasts };
+  }, keep });
+  return { questions, keep, commands, file, canvas, browser, toasts };
 }
 
 describe("outside the app", () => {
@@ -36,7 +37,7 @@ describe("outside the app", () => {
     await commands.save();
     expect(browser.pickToOpen).toHaveBeenCalledOnce();
     expect(browser.saveAs).toHaveBeenCalledOnce();
-    await commands.restore({ link: { uri: "content://x", name: "a", place: "", version: "" }, savedHash: null });
+    await commands.restore({ link: { uri: "content://x", name: "a", place: "", version: "", kept: true }, savedHash: null });
     expect(file.linked()).toBeNull();
   });
 
@@ -61,7 +62,7 @@ describe("when things fail", () => {
   test("a Save as to a file Excalibook may not write writes nothing and links nothing", async () => {
     const saveBack = vi.fn();
     const { commands, file, toasts } = setup({
-      requestSaveTarget: async () => ({ outcome: "picked", token: "", uri: "", name: "plan.excalidraw", place: "Shared" }),
+      requestSaveTarget: async () => ({ outcome: "picked", token: "", uri: "", name: "plan.excalidraw", place: "Shared", kept: true }),
       saveBack,
     });
     await commands.saveAs();
@@ -72,7 +73,7 @@ describe("when things fail", () => {
 
   test("a Save as whose write fails links nothing", async () => {
     const { commands, file, toasts } = setup({
-      requestSaveTarget: async () => ({ outcome: "picked", token: "t", uri: "content://x", name: "plan.excalidraw", place: "" }),
+      requestSaveTarget: async () => ({ outcome: "picked", token: "t", uri: "content://x", name: "plan.excalidraw", place: "", kept: true }),
       saveBack: async () => ({ end: "failed" as const, damaged: false }),
     });
     await commands.saveAs();
@@ -83,7 +84,7 @@ describe("when things fail", () => {
   test("a Save as over the drawing's own file that fails partway says the file may be damaged, and the drawing counts as unsaved", async () => {
     const plan = { token: "t", uri: "content://docs/plan", name: "plan.excalidraw", place: "" };
     const { commands, file, toasts } = setup({
-      requestSaveTarget: async () => ({ outcome: "picked", ...plan }),
+      requestSaveTarget: async () => ({ outcome: "picked", ...plan, kept: true }),
       saveBack: async () => ({ end: "failed", damaged: true }),
     });
     file.opened({ ...plan, version: "v1" }, "fp", ["s1"]);
@@ -218,6 +219,7 @@ describe("asking before replacing", () => {
     });
     const commands = createFileCommands({
       canvas: t.canvas, file: t.file, shell: null, browser: { pickToOpen: async () => null, saveAs: async () => {} },
+      keep: async () => {},
       ask: async (q) => {
         questions.push(q.title);
         if (questions.length === 1) content = "changed meanwhile";
@@ -236,7 +238,7 @@ describe("Save as takes the drawing before the write", () => {
     let written = "";
     let finish!: (r: SaveResult) => void;
     const t = setup({
-      requestSaveTarget: async () => ({ outcome: "picked", token: "t", uri: "content://x", name: "plan.excalidraw", place: "" }),
+      requestSaveTarget: async () => ({ outcome: "picked", token: "t", uri: "content://x", name: "plan.excalidraw", place: "", kept: true }),
       saveBack: async (_token, blob) => {
         written = await blob.text();
         return new Promise((r) => (finish = r));
@@ -292,7 +294,7 @@ describe("answers that come too late", () => {
     const { commands, file } = setup({ requestSaveTarget: () => new Promise<SaveAnswer>((r) => void answers.push(r)), saveBack });
     const first = commands.saveAs();
     const second = commands.saveAs();
-    answers[0]({ outcome: "picked", token: "t-old", uri: "content://docs/old", name: "old.excalidraw", place: "" });
+    answers[0]({ outcome: "picked", token: "t-old", uri: "content://docs/old", name: "old.excalidraw", place: "", kept: true });
     await first;
     expect(saveBack).not.toHaveBeenCalled();
     expect(file.linked()).toBeNull();
@@ -309,6 +311,36 @@ describe("after a save", () => {
     file.opened({ name: "plan.excalidraw", token: "t", uri: "content://x", place: "" }, "old", ["s1"]);
     await commands.save();
     expect(toasts).toEqual(['Saved to "plan.excalidraw" in Download', 'Saved to "plan.excalidraw"']);
+  });
+});
+
+describe("before a write", () => {
+  test("the drawing counts as unsaved in storage until the write ends well, so an app that dies in it is no loss", async () => {
+    const order: string[] = [];
+    const plan = { token: "t", uri: "content://docs/plan", name: "plan.excalidraw", place: "" };
+    const t = setup({
+      requestSaveTarget: async () => ({ outcome: "picked", ...plan, kept: true }),
+      saveBack: async () => {
+        order.push("write");
+        return { end: "saved", version: "v2" };
+      },
+    });
+    t.keep.mockImplementation(async () => void order.push(`kept with ${t.file.record().savedHash}`));
+    t.file.opened({ ...plan, version: "v1", kept: true }, "fp", ["s1"]);
+    await t.commands.save();
+    expect(t.file.unsaved("fp", false)).toBe(false);
+    await t.commands.saveAs(); // over the same file
+    expect(order).toEqual(["kept with null", "write", "kept with null", "write"]);
+  });
+
+  test("a Save as to another file leaves the drawing saved in the one it has, whatever happens to the write", async () => {
+    const t = setup({
+      requestSaveTarget: async () => ({ outcome: "picked", token: "t2", uri: "content://docs/copy", name: "copy.excalidraw", place: "", kept: true }),
+      saveBack: async () => ({ end: "failed", damaged: false }),
+    });
+    t.file.opened({ name: "plan.excalidraw", token: "t", uri: "content://docs/plan", version: "v1", kept: true }, "fp", ["s1"]);
+    await t.commands.saveAs();
+    expect(t.file.unsaved("fp", false)).toBe(false);
   });
 });
 
@@ -386,7 +418,7 @@ describe("a save never replaces what Excalibook hasn't seen", () => {
     const files = { t: "whatever it holds" };
     const t = setup({ saveBack: sharedFiles(files), requestResume: async () => ({ token: "t", gone: false, name: "", place: "" }) },
       { serialize: () => new Blob(["mine"]) });
-    await t.commands.restore({ link: { uri: plan.uri, name: plan.name, place: plan.place, version: "" }, savedHash: "fp" });
+    await t.commands.restore({ link: { uri: plan.uri, name: plan.name, place: plan.place, version: "", kept: true }, savedHash: "fp" });
     await t.commands.save();
     await t.commands.save();
     expect(t.questions.map((q) => q.body)).toEqual([strings.replaceUnknownBody]);
@@ -407,6 +439,31 @@ describe("a save never replaces what Excalibook hasn't seen", () => {
 });
 
 describe("a drawing whose file no longer holds it", () => {
+  const plan = { name: "plan.excalidraw", token: "t", uri: "content://docs/plan", place: "", version: "v1", kept: true };
+  const other = { name: "other.excalidraw", mime: "", blob: new Blob(["{}"]), token: "" };
+  const opening = async (found: FileCheck, answer = false) => {
+    const checkFile = vi.fn(async () => found);
+    const t = setup({ checkFile }, { load: async () => ({ kind: "scene", scene: {}, fromImage: false }) }, () => answer);
+    t.file.opened(plan, "fp", ["s1"]);
+    await t.commands.receive([other]);
+    return { ...t, checkFile };
+  };
+
+  test("is asked about before another replaces it, though Ctrl+S was never pressed", async () => {
+    for (const found of [{ state: "found", version: "theirs" }, { state: "lost" }, { state: "failed" }] as const) {
+      const t = await opening(found);
+      expect(t.checkFile).toHaveBeenCalledExactlyOnceWith("t");
+      expect(t.questions).toEqual([{ title: 'Open "other.excalidraw"?', body: strings.openUnfiledBody, yes: "Open", no: "Cancel" }]);
+      expect(t.canvas.replace).not.toHaveBeenCalled();
+    }
+  });
+
+  test("a file that still holds it is replaced without a question", async () => {
+    const t = await opening({ state: "found", version: "v1" });
+    expect(t.questions).toEqual([]);
+    expect(t.canvas.replace).toHaveBeenCalledOnce();
+  });
+
   test("opening that file again says the drawing isn't in it, and Cancel keeps the drawing", async () => {
     const plan = { name: "plan.excalidraw", token: "t", uri: "content://docs/plan", place: "", version: "v1" };
     const t = setup({ saveBack: sharedFiles({ t: "theirs" }) },
@@ -420,8 +477,8 @@ describe("a drawing whose file no longer holds it", () => {
 });
 
 describe("a drawing's file that can't be reached", () => {
-  const record = { link: { uri: "content://docs/plan", name: "plan.excalidraw", place: "Download", version: "v1" }, savedHash: "fp" };
-  const elsewhere = { outcome: "picked" as const, token: "t-new", uri: "content://docs/new", name: "new.excalidraw", place: "Documents" };
+  const record = { link: { uri: "content://docs/plan", name: "plan.excalidraw", place: "Download", version: "v1", kept: true }, savedHash: "fp" };
+  const elsewhere = { outcome: "picked" as const, token: "t-new", uri: "content://docs/new", name: "new.excalidraw", place: "Documents", kept: true };
 
   test("after a restart, Ctrl+S says so in one sentence, asks where to save, and that file is the drawing's from then on", async () => {
     const saveBack = vi.fn(async (): Promise<SaveResult> => ({ end: "saved", version: "v2" }));
@@ -436,7 +493,7 @@ describe("a drawing's file that can't be reached", () => {
     expect(t.file.saveTarget()?.uri).toBe("content://docs/new");
   });
 
-  test("Cancel leaves the drawing and its file as they were, and the next Ctrl+S says it again", async () => {
+  test("Cancel keeps the drawing, now unsaved, and its file, and the next Ctrl+S says it again", async () => {
     const requestSaveTarget = vi.fn(async () => elsewhere);
     const t = setup({ requestResume: async () => ({ token: "", gone: false, name: "", place: "" }), requestSaveTarget }, {}, () => false);
     await t.commands.restore(record);
@@ -444,7 +501,7 @@ describe("a drawing's file that can't be reached", () => {
     await t.commands.save();
     expect(t.questions).toHaveLength(2);
     expect(requestSaveTarget).not.toHaveBeenCalled();
-    expect(t.file.record()).toEqual(record);
+    expect(t.file.record()).toEqual({ ...record, savedHash: null }); // its file stays; the drawing isn't in it
     expect(t.canvas.replace).not.toHaveBeenCalled();
   });
 

@@ -73,7 +73,7 @@ describe("a file opened, dropped or pasted", () => {
       insertImage: vi.fn(async () => {}), toast: (m) => void toasts.push(m),
     };
     const commands = createFileCommands({ canvas, file: new DrawingFile(), shell: {} as never,
-      browser: { pickToOpen: async () => null, saveAs: async () => {} }, ask: async () => true });
+      browser: { pickToOpen: async () => null, saveAs: async () => {} }, ask: async () => true, keep: async () => {} });
     return { commands, canvas, toasts };
   }
 
