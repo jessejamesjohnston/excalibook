@@ -8,11 +8,6 @@ html, body, #root {
 body {
   font-family: system-ui, sans-serif;
 }
-/* Excalidraw's toast has a z-index above anything on the page: kept inside the editor, it can't
-   cover Settings, which opens over it. */
-.excalidraw-container {
-  isolation: isolate;
-}
 .xb-logo {
   font-family: Excalifont, Virgil, system-ui, sans-serif;
   font-size: calc(2.6rem * var(--xb-font-scale, 1));
@@ -58,7 +53,9 @@ body {
 .xb-page {
   position: fixed;
   inset: 0;
-  z-index: 100;
+  /* Over Excalidraw's toast (z-index 999999), which must stay over Excalidraw's own dialogs: what
+     the app has to say while Settings is open goes in its message bar (App.tsx). */
+  z-index: 1000000;
   overflow-y: auto;
   background: var(--xb-page);
 }

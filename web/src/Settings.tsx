@@ -7,7 +7,7 @@
 // app open the browser or a new email (outbound.ts takes their clicks).
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from "react";
 import { Icon } from "./icons";
-import { type BarMessage } from "./MessageBar";
+import { barMessage, LONG_MS, MessageBar, type BarMessage } from "./MessageBar";
 import { UpdatesRow } from "./UpdatesRow";
 import type { UpdatesChannel } from "./android";
 import { holdFocus } from "./modal";
@@ -31,10 +31,12 @@ export function loadNotices(): Promise<Notices> {
  * The page. Escape and Back go back one level and close it from the first; `back` lets the
  * shell's Back do the same (App passes it to useBridge).
  */
-export function Settings({ onClose, dark, back, load = loadNotices, updates }: {
+export function Settings({ onClose, dark, back, say, load = loadNotices, updates }: {
   onClose: () => void;
   dark: boolean;
   back?: MutableRefObject<(() => void) | null>;
+  /** Filled in while the page is open: shows a message from the rest of the app (a save's end) in the bar. */
+  say?: MutableRefObject<((message: string) => void) | null>;
   load?: () => Promise<Notices>;
   /** The shell's update channel; tests pass their own. */
   updates?: UpdatesChannel;
@@ -62,6 +64,13 @@ export function Settings({ onClose, dark, back, load = loadNotices, updates }: {
     };
   }, []);
   useEffect(() => backButton.current?.focus(), [view]);
+  useEffect(() => {
+    if (!say) return;
+    say.current = (message) => setBar(barMessage(message, undefined, undefined, LONG_MS));
+    return () => {
+      say.current = null;
+    };
+  }, [say]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
@@ -107,6 +116,8 @@ export function Settings({ onClose, dark, back, load = loadNotices, updates }: {
             <pre className="xb-text">{view.notice.text}</pre>
           </div>
         )}
+        {/* On the first page the bar sits by the update row, for its place in the Tab order. */}
+        {view.page !== "settings" && <MessageBar message={bar} onDismiss={dismissBar} returnFocus={() => backButton.current?.focus()} />}
       </div>
     </div>
   );

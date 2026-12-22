@@ -33,7 +33,10 @@ export function App() {
   // The canvas's theme, for Settings and the notice, which render outside Excalidraw.
   const [dark, setDark] = useState(false);
   const closeAbout = useCallback(() => setAbout(false), []);
+  // While Settings is open, it covers Excalidraw's toast: it takes the message for its own bar.
+  const settingsSay = useRef<((message: string) => void) | null>(null);
   const toast = useCallback((message: string) => {
+    if (settingsSay.current) return settingsSay.current(message);
     apiRef.current?.setToast({ message, closable: true, duration: 10000 });
   }, []);
 
@@ -112,7 +115,7 @@ export function App() {
         <AppMenu onOpen={open} onSave={save} onSaveAs={saveAs} onSettings={() => setAbout(true)} />
         <AppWelcome onOpen={open} />
       </Excalidraw>
-      {about && <Settings onClose={closeAbout} dark={dark} back={settingsBack} />}
+      {about && <Settings onClose={closeAbout} dark={dark} back={settingsBack} say={settingsSay} />}
       {api && shownNotice && (
         <UnreadableNotice notice={shownNotice} keptKey={kept[0]} api={api} onClose={closeNotice}
           onSaved={onCopyGone} dark={dark} />

@@ -219,6 +219,96 @@ def check_gone(run):
            f"drawing and file after the restart {back}, said so {told}, saved through the dialog {saved}, file now {linked!r}")
 
 
+def check_unfiled(run):
+    """The drawing's file changed, or was taken away with its write access (as a delete in Files
+    does), and Ctrl+S not pressed since: another drawing arriving asks before it replaces the
+    canvas, in the same session and after a restart. A file that still holds the drawing doesn't."""
+    name, media = f"{PREFIX}-saveas.excalidraw", "content://media/external/downloads"
+    results = {}
+
+    def saved():
+        adb("shell", f"rm -f /sdcard/Download/{name}")
+        run.blank_canvas()
+        draw_named(run, f"{PREFIX}-saveas", "xb-unfiled")
+        if not save_in_dialog(run):  # the dialog's first showing can be slow to draw its button
+            tap("save")
+        run.page.wait("excalibookApp.file()?.uri ?? false", what="the saved file")
+
+    def trash():
+        # Only an item's own address takes this change; the media store may need a moment to know the file.
+        def item():
+            row = adb("shell", "content", "query", "--uri", media, "--projection", "_id", "--where", f"\"_display_name='{name}'\"")
+            return re.search(r"_id=(\d+)", row)
+        wait_for(item, 10)
+        adb("shell", "content", "update", "--uri", f"{media}/{item()[1]}", "--bind", "is_trashed:i:1")
+        results["in the trash"] = results.get("in the trash", True) and not download_file(name)
+
+    def arrives(what):
+        # A name of its own each time: Download gives a second file of one name another.
+        other = f"{PREFIX}-other-{len(results)}.excalidraw"
+        incoming(other, drawing(["xb-other"]))
+        asked = question(f'Open "{other}"?', "Cancel")
+        time.sleep(1)
+        results[what] = asked and run.page.eval(f"{API}.getSceneElements().map(e => e.id)") == ["xb-unfiled"]
+
+    saved()
+    adb("shell", f"echo -n other > /sdcard/Download/{name}")
+    arrives("changed")
+    saved()
+    trash()
+    arrives("taken away")
+    saved()
+    run.page.eval("excalibookApp.flush()")
+    time.sleep(1)
+    adb("shell", "am", "force-stop", PACKAGE)
+    trash()
+    adb("shell", "am", "start", "-n", f"{PACKAGE}/.EditorActivity")
+    time.sleep(3)
+    run.connect()
+    run.page.wait(f"{API}.getSceneElements().length", what="the drawing")
+    arrives("taken away, restarted")
+    saved()
+    incoming(f"{PREFIX}-other.excalidraw", drawing(["xb-other"]))
+    results["still there"] = bool(run.page.wait(f"{API}.getSceneElements().some(e => e.id === 'xb-other')", what="the other drawing"))
+    adb("shell", f"rm -f /sdcard/Download/.trashed-*-{name}", check=False)
+    run.ok("unfiled", all(results.values()), f"{results}")
+
+
+def on_top(run, selector):
+    """Whether the element is what is drawn at its own center, over anything else on the page."""
+    return run.page.eval(f"""(() => {{ const e = document.querySelector({json.dumps(selector)}); if (!e) return false;
+      const b = e.getBoundingClientRect(); const at = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2);
+      return !!at && e.contains(at); }})()""")
+
+
+def check_toasts(run):
+    """What a save says is seen whatever is open: the toast over Excalidraw's Help, and in Settings,
+    which covers the toast, the message bar."""
+    run.blank_canvas()
+    draw_named(run, f"{PREFIX}-gate", "xb-toasts")
+    hook("deny-write", on=True)
+    try:
+        run.page.eval(f"{API}.updateScene({{ appState: {{ openDialog: {{ name: 'help' }} }} }})")
+        run.page.wait("!!document.querySelector('.HelpDialog__btn')", what="Help")
+        save_in_dialog(run)
+        toast_text(run, "Couldn't")
+        time.sleep(0.7)
+        over_help = on_top(run, ".Toast") and run.page.eval("!!document.querySelector('.HelpDialog__btn')")
+        run.page.eval(f"{API}.updateScene({{ appState: {{ openDialog: null }} }})")
+        time.sleep(0.5)
+        run.page.key(",", "Comma", 188, modifiers=2)
+        run.page.wait("!!document.querySelector('.xb-page')", what="Settings")
+        covered = not on_top(run, ".Toast")
+        save_in_dialog(run)
+        said = run.page.wait("document.querySelector('.xb-bar__text')?.textContent ?? false", what="the message bar")
+        in_bar = on_top(run, ".xb-bar") and not on_top(run, ".Toast")
+        run.page.key("Escape", "Escape", 27)
+    finally:
+        hook("deny-write", on=False)
+    run.ok("toasts", over_help and covered and in_bar and said.startswith("Couldn't"),
+           f"over Help {over_help}, under Settings {covered}, in Settings' bar {in_bar}: {said!r}")
+
+
 def check_savegate(run):
     """A Save dialog answer Excalibook may not write to writes nothing and links nothing."""
     run.blank_canvas()

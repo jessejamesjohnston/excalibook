@@ -160,3 +160,19 @@ describe("the pages inside", () => {
     expect(slot.textContent).toContain(strings.noticesLoadFailed);
   });
 });
+
+describe("a message from the rest of the app while Settings is open", () => {
+  test("shows in the page's own bar, on every page of it, and goes back to Excalidraw's toast when Settings closes", async () => {
+    const say: { current: ((message: string) => void) | null } = { current: null };
+    await act(async () => root.render(<Settings onClose={() => {}} dark={false} say={say} load={async () => NOTICES} />));
+    const bar = () => slot.querySelector(".xb-bar__text")?.textContent;
+    act(() => say.current!(strings.saveFailed));
+    expect(bar()).toBe(strings.saveFailed);
+    await act(async () => rows().find((r) => r.dataset.row === "notices")!.click());
+    expect(slot.querySelector("h1")!.textContent).toBe("Open-source notices");
+    act(() => say.current!(strings.savedTo("plan.excalidraw")));
+    expect(bar()).toBe('Saved to "plan.excalidraw"');
+    await act(async () => root.render(<></>));
+    expect(say.current).toBeNull();
+  });
+});

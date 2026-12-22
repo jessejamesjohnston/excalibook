@@ -19,7 +19,7 @@ from device import PREFIX, delete_test_files, hook, incoming, log_lines, mark, w
 from session import API, Run, drawing, png
 from file_checks import (check_changed, check_crashedpick, check_emptied, check_gone, check_history, check_incoming, check_killedpick, check_noticeback,
                          check_onemoment, check_readonly, check_restart, check_resume, check_saveas, check_saveback,
-                         check_savefail, check_savegate, check_trashed)
+                         check_savefail, check_savegate, check_toasts, check_trashed, check_unfiled)
 
 
 def check_boot(run):
@@ -294,7 +294,7 @@ def check_offline(run):
 CHECKS = {"boot": check_boot, "persist": check_persist, "export": check_export, "incoming": check_incoming,
           "saveback": check_saveback, "savefail": check_savefail, "trashed": check_trashed, "readonly": check_readonly, "restart": check_restart,
           "history": check_history, "emptied": check_emptied, "onemoment": check_onemoment, "killedpick": check_killedpick, "crashedpick": check_crashedpick, "noticeback": check_noticeback,
-          "saveas": check_saveas, "resume": check_resume, "changed": check_changed, "gone": check_gone, "savegate": check_savegate,
+          "saveas": check_saveas, "resume": check_resume, "changed": check_changed, "gone": check_gone, "unfiled": check_unfiled, "savegate": check_savegate, "toasts": check_toasts,
           "narrow": check_narrow, "toprow": check_toprow, "rtl": check_rtl, "keys": check_keys, "links": check_links,
           "library": check_library, "image": check_image, "partway": check_partway, "inplace": check_inplace, "offline": check_offline}
 

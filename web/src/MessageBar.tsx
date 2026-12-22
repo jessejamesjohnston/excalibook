@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // The Settings page's bottom message bar: drawn in the page, never a system toast, since
-// Excalidraw's own toast sits under the page and has no action. It is announced, has a Close
+// the page covers Excalidraw's own toast, which has no action. What the rest of the app has to say
+// while Settings is open (a save's end) shows here too. It is announced, has a Close
 // button, and shows for Android's
 // recommended time, which the shell reads from the person's "time to take action" setting
 // (6 s, or with an action 10 s, when it sends none). It waits while a control

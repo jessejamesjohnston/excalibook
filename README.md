@@ -93,7 +93,7 @@ insert it as hand-drawn shapes you can keep editing.
   **Always**: from then on drawings open straight in Excalibook. It registers for Excalidraw's own
   file names only, never for every unknown file.
 - **Careful with your work.** Opening a file asks first only when the canvas has changes that
-  aren't saved. Saving back to a file puts the old version back if the write fails. If something
+  aren't saved, or a drawing its own file no longer holds. Saving back to a file puts the old version back if the write fails. If something
   else changed the file since Excalibook last opened or saved it, Ctrl+S asks before replacing it,
   and if the file was moved or deleted, it says so and keeps the drawing.
 - **Dark mode follows the system,** unless you've picked the other theme yourself, also after a
@@ -213,7 +213,7 @@ system's Save dialog, Back, and the window's colors. There is no native code and
 
 Every build runs the tests first and stops on a warning:
 
-- **The page's unit tests** (Vitest, 579 tests): the unsaved-changes fingerprint, the drawing,
+- **The page's unit tests** (Vitest, 589 tests): the unsaved-changes fingerprint, the drawing,
   images, library and view kept in IndexedDB, what startup does with a drawing it can't read,
   autosave, Save as, the channel to the Android side, Settings and its update row, the dialogs' keyboard handling and
   contrast, and the string-style test over the app's own text. Which file Ctrl+S writes to is
@@ -226,8 +226,8 @@ Every build runs the tests first and stops on a warning:
   Exempt, and run in the end-to-end checks instead: the React components and hooks that wire
   that logic to Excalidraw (the `.tsx` files and `use*.ts`), and the two files that work only on
   Excalidraw's live page (`windowHooks.ts`, `images.ts`).
-- **JVM tests** for the Java that decides on plain strings, without Android classes (86 tests,
-  190,886 cases, run under a Turkish locale): a generated table of 15,840 navigations and 497 file
+- **JVM tests** for the Java that decides on plain strings, without Android classes (87 tests,
+  190,899 cases, run under a Turkish locale): a generated table of 15,840 navigations and 497 file
   paths that try to climb out, the shell's own check of a link's raw text over 2,160 ordinary links
   that must open and 300-odd hostile ones that must not, generated file names and links that must never reach the log, a
   scan that fails any log call that could carry a file's name, and the rules for which files may
@@ -236,7 +236,7 @@ Every build runs the tests first and stops on a warning:
   runs against a local server standing in for GitHub (each answer, each failure, the size and time
   limits, an unfollowed redirect, and the exact request), and a scan fails the build if any code
   but the update check opens a connection or the drawing page's own code gains a way out.
-- **End-to-end checks** (`./dev smoke`: 30 checks, 32 results) on a device or emulator: a
+- **End-to-end checks** (`./dev smoke`: 32 checks, 34 results) on a device or emulator: a
   drawing and its view survive a cold start, export embeds the fonts, Open with and saving back
   work, the system's Save dialog links the file and a restart keeps it, a file changed or deleted
   meanwhile is asked about and never overwritten silently, a file without write access or a stale launch never becomes the drawing's file, an emptied

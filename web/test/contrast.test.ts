@@ -136,6 +136,13 @@ test("the menu button, the toolbar, the gear and Library take the top row's one 
   expect(declarations(".excalidraw .sidebar__header")).toMatch(/min-height: calc\(var\(--xb-row\) \+ 1rem\);/);
 });
 
+test("Excalidraw's toast stays over its own dialogs and under Settings", () => {
+  // The toast's z-index is 999999 and its dialogs' 1000. An isolated editor would put the toast
+  // under the dialogs, so "Couldn't save" wouldn't be seen with Help open (tools/e2e.py, toasts).
+  expect(rules).not.toMatch(/isolation:/);
+  expect(declarations(".xb-page")).toMatch(/z-index: 1000000;/);
+});
+
 test("right to left, the app's own words keep their own direction, so a sentence's period ends it", () => {
   const rtl = [...rules.matchAll(/([^{}]+)\{([^}]*)\}/g)].filter((m) => m[1].includes('[data-xb-dir="rtl"]') && m[2].includes("plaintext"));
   expect(rtl).toHaveLength(1);

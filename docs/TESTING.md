@@ -82,9 +82,9 @@ warning.
 ## Automated: `./dev smoke`
 
 Needs the debug build installed (`./build.sh debug && ./dev install`).
-Thirty checks, in the app's own WebView over DevTools and, for the
+Thirty-two checks, in the app's own WebView over DevTools and, for the
 system's file dialogs and the app's own questions, through uiautomator. `persist` and `links`
-report two results each, so a full run prints thirty-two. They leave the canvas as they found it and
+report two results each, so a full run prints thirty-four. They leave the canvas as they found it and
 delete their `xb-smoke*` files from Download. The harness is `tools/e2e.py`
 (the runner and the editor's checks), `tools/file_checks.py` (the drawing's
 file), `tools/session.py` (the page connection and test drawings),
@@ -123,7 +123,9 @@ state, so check the weekly switch's state with TalkBack on.
 | resume | after a restart, the file saved through the dialog is the drawing's file again, and Ctrl+S writes to it without a dialog |
 | changed | that file changed by something else while Excalibook was closed: Ctrl+S asks, Escape (as Cancel) leaves its bytes as they were, Replace writes the drawing, and the save after that asks nothing |
 | gone | that file deleted while Excalibook was closed: the drawing is back, Ctrl+S says the file can't be reached, and Save as makes a new one |
+| unfiled | the drawing's file changed, or was taken away with its write access, and no Ctrl+S since: another drawing arriving asks before it replaces the canvas, also after a restart; with the file as it was, nothing is asked |
 | savegate | a Save dialog answer Excalibook may not write to (the debug hook `deny-write`) writes nothing and links nothing |
+| toasts | what a failed save says is drawn over Excalidraw's Help, and in Settings' message bar while Settings is open |
 | narrow | the page resized to 560x372 while open switches to Excalidraw's compact layout with the controls it shows inside the window (the compact layout has no zoom buttons), and back to the full toolbar when wide again |
 | toprow | the menu button, the toolbar, the gear and Library measured at fifteen window sizes, light and dark, right to left, and with the Library panel open: one height, one center line, nothing past the window's edge |
 | rtl | with the app's own UI right to left, the English sentences in Settings end with their period, at the right edge |

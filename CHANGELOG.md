@@ -12,14 +12,15 @@ the drawing, its name and its file; this release makes that safe when the file d
 - If something else changed the file since Excalibook last opened or saved it (another app, a sync,
   another device), Ctrl+S asks before replacing it. Cancel leaves the file exactly as it is, and
   Save as keeps both. Before, Ctrl+S wrote over it without a word.
-- If the file was moved, deleted or put in the trash, or Android took back access to it, Ctrl+S
-  says so and offers Save as, with the drawing still on the canvas. Before, a restart made
-  Excalibook forget the file without a word. It now remembers it, and tries it again at the next
-  Ctrl+S.
-- When the file no longer holds your drawing (it changed, it's gone, or a save failed), opening
-  another drawing asks first, since the canvas may be the only copy.
-- A drawing opened from Files is the usual case of the second kind: Android gives Excalibook that
-  file for one session. After a restart, Ctrl+S says so, then asks where to save.
+- If the file was moved or deleted, or Android took back access to it (it does that when Files moves
+  a file to the trash), Ctrl+S says so and offers Save as, with the drawing still on the canvas.
+  Before, a restart made Excalibook forget the file without a word. It now remembers it, and tries
+  it again at the next Ctrl+S.
+- A drawing opened from Files is the usual case of that: Android gives Excalibook the file for one
+  session. After a restart, Ctrl+S says so, then asks where to save.
+- Before another drawing takes the canvas, Excalibook looks at the file of the one on it. If the file
+  changed or is gone, or its last save failed, it asks first, since the canvas may be the only copy.
+  It can't always tell: after a restart it can't look at a file that was opened from Files.
 - The first Ctrl+S after this update asks once about a drawing you had already saved, because
   earlier versions didn't note what was in the file.
 - The editor's top row is one height, 48px, on one line: the menu button, the toolbar, the gear and
@@ -28,7 +29,7 @@ the drawing, its name and its file; this release makes that safe when the file d
 - In a window between 730 and 812px wide, Library ran past the window's edge. It now stays inside:
   below 798px it shows its icon without the word.
 - Escape closes Excalibook's own questions, as Cancel does, and a "Saved" message no longer lies
-  over Settings.
+  over Settings: while Settings is open, it shows in the bar at the bottom.
 - With a right-to-left system language, the sentences in Settings and the startup notice end with
   their period. Before, it stood at the wrong end.
 - The open-source notices now list the parts of the Emscripten compiler that are built into the
