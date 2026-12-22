@@ -18,12 +18,14 @@ import java.util.List;
 final class ProviderFiles {
   private ProviderFiles() {}
 
-  /** A file's name ("" when the provider reports none) and size (-1 when it reports none). */
+  /** Whether the provider knows the file, its name ("" when it reports none) and size (-1 when it reports none). */
   static final class Facts {
+    final boolean found;
     final String name;
     final long size;
 
-    Facts(String name, long size) {
+    Facts(boolean found, String name, long size) {
+      this.found = found;
       this.name = name;
       this.size = size;
     }
@@ -95,8 +97,8 @@ final class ProviderFiles {
   static Facts facts(ContentResolver resolver, Uri uri) {
     try (Cursor c = resolver.query(uri, new String[] {OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE}, null,
         null, null)) {
-      if (c == null || !c.moveToFirst()) return new Facts("", -1);
-      return new Facts(c.isNull(0) ? "" : c.getString(0), c.isNull(1) ? -1 : c.getLong(1));
+      if (c == null || !c.moveToFirst()) return new Facts(false, "", -1);
+      return new Facts(true, c.isNull(0) ? "" : c.getString(0), c.isNull(1) ? -1 : c.getLong(1));
     }
   }
 }

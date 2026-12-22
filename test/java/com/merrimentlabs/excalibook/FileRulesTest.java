@@ -47,7 +47,7 @@ final class FileRulesTest {
   }
 
   public static void aWholeSaveToAKnownTokenIsWritten() {
-    Upload u = Upload.start("t", 5, true);
+    Upload u = Upload.start("t", 5, true, "v1");
     u.append(new byte[] {1, 2});
     u.append(new byte[] {3, 4, 5});
     Upload.Result r = u.finish("t");
@@ -56,18 +56,22 @@ final class FileRulesTest {
   }
 
   public static void savesThatArentWholeOrTheirOwnAreRefused() {
-    Check.equal(Upload.Problem.UNKNOWN_TOKEN, Upload.start("t", 0, false).finish("t").problem, "unknown token");
-    Check.equal(Upload.Problem.WRONG_END, Upload.start("t", 0, true).finish("other").problem, "another end marker");
-    Upload shorter = Upload.start("t", 4, true);
+    Check.equal(Upload.Problem.UNKNOWN_TOKEN, Upload.start("t", 0, false, "v1").finish("t").problem, "unknown token");
+    Check.equal(Upload.Problem.WRONG_END, Upload.start("t", 0, true, "v1").finish("other").problem, "another end marker");
+    Upload shorter = Upload.start("t", 4, true, "v1");
     shorter.append(new byte[3]);
     Check.equal(Upload.Problem.WRONG_SIZE, shorter.finish("t").problem, "fewer bytes");
-    Upload longer = Upload.start("t", 4, true);
+    Upload longer = Upload.start("t", 4, true, "v1");
     longer.append(new byte[3]);
     longer.append(new byte[3]);
     Check.equal(Upload.Problem.WRONG_SIZE, longer.finish("t").problem, "more bytes");
-    Check.equal(Upload.Problem.BAD_SIZE, Upload.start("t", -1, true).finish("t").problem, "negative size");
-    Check.equal(Upload.Problem.BAD_SIZE, Upload.start("t", Protocol.MAX_FILE_BYTES + 1, true).finish("t").problem,
+    Check.equal(Upload.Problem.BAD_SIZE, Upload.start("t", -1, true, "v1").finish("t").problem, "negative size");
+    Check.equal(Upload.Problem.BAD_SIZE, Upload.start("t", Protocol.MAX_FILE_BYTES + 1, true, "v1").finish("t").problem,
         "over the limit");
+    for (String none : new String[] {"", null}) {
+      Check.equal(Upload.Problem.NO_EXPECTED_VERSION, Upload.start("t", 0, true, none).finish("t").problem,
+          "a save that doesn't say which version it replaces");
+    }
     Check.equal(Upload.Problem.NOT_STARTED, Upload.notStarted().problem, "no save started");
   }
 

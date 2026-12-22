@@ -4,13 +4,13 @@
 import { describe, expect, test } from "vitest";
 import { DrawingFile, newRequestId } from "../src/drawingFile";
 
-const writable = { name: "plan.excalidraw", token: "t", uri: "content://docs/plan", place: "Download" };
+const writable = { name: "plan.excalidraw", token: "t", uri: "content://docs/plan", place: "Download", version: "v1" };
 
 describe("a link", () => {
   test("is made by an opened file Excalibook may write, and Ctrl+S goes there", () => {
     const f = new DrawingFile();
     f.opened(writable, "fp", ["s1"]);
-    expect(f.saveTarget()).toEqual({ uri: "content://docs/plan", name: "plan.excalidraw", place: "Download", token: "t" });
+    expect(f.saveTarget()).toEqual({ uri: "content://docs/plan", name: "plan.excalidraw", place: "Download", version: "v1", token: "t" });
   });
 
   test("is never made by a file without write access or an address", () => {
@@ -49,10 +49,12 @@ describe("a link", () => {
   test("a save back marks the drawing saved as it was written, only under its own generation", () => {
     const f = new DrawingFile();
     f.opened(writable, "fp", ["s1"]);
-    f.savedBack("new", f.generation() - 1);
+    f.savedBack("new", f.generation() - 1, "v2");
     expect(f.unsaved("new", false)).toBe(true);
-    f.savedBack("new", f.generation());
+    expect(f.record().link?.version).toBe("v1");
+    f.savedBack("new", f.generation(), "v2");
     expect(f.unsaved("new", false)).toBe(false);
+    expect(f.record().link?.version).toBe("v2"); // what the next save may replace
   });
 });
 
@@ -120,7 +122,8 @@ describe("work that finishes later", () => {
     f.opened(writable, "old", ["a"]);
     const gen = f.generation();
     f.opened({ ...writable, uri: "content://docs/other", token: "t2" }, "new", ["n"]);
-    f.savedBack("stale", gen);
+    f.savedBack("stale", gen, "v-stale");
+    expect(f.record().link?.version).toBe("v1");
     expect(f.unsaved("new", false)).toBe(false);
     f.saveBackFailed(gen);
     expect(f.saveTarget()?.uri).toBe("content://docs/other");
@@ -160,33 +163,82 @@ describe("picks by id", () => {
 });
 
 describe("after a restart", () => {
-  const record = { link: { uri: "content://docs/plan", name: "plan.excalidraw", place: "Download" }, savedHash: "fp" };
+  const record = { link: { uri: "content://docs/plan", name: "plan.excalidraw", place: "Download", version: "v1" }, savedHash: "fp" };
 
   test("the record's link waits for write access; Ctrl+S asks until the shell gives a token", () => {
     const f = new DrawingFile();
     expect(f.restore(record)).toBe("content://docs/plan");
     expect(f.saveTarget()).toBeNull();
     const id = f.beginResume();
-    f.resumed(id, "t2");
+    f.resumed(id, "t2", false);
     expect(f.saveTarget()?.token).toBe("t2");
   });
 
-  test("no token back means no link", () => {
+  test("no token back means the file is lost: still the drawing's, never written, and the record keeps it for the next start", () => {
     const f = new DrawingFile();
     f.restore(record);
+    expect(f.lostLink()).toBeNull(); // not known yet
     const id = f.beginResume();
-    f.resumed(id, "");
-    expect(f.linked()).toBeNull();
+    f.resumed(id, "", false);
+    expect(f.saveTarget()).toBeNull();
+    expect(f.lostLink()?.name).toBe("plan.excalidraw");
+    expect(f.record()).toEqual(record);
+  });
+
+  test("a file that is gone leaves the drawing unsaved; one only closed to Excalibook still holds it", () => {
+    for (const gone of [true, false]) {
+      const f = new DrawingFile();
+      f.restore(record);
+      f.resumed(f.beginResume(), "", gone);
+      expect(f.unsaved("fp", false)).toBe(gone);
+      expect(f.savedNowhere()).toBe(gone);
+      expect(f.record().link).toEqual(record.link);
+    }
+  });
+
+  test("a lost file is forgotten with the drawing: by an Open, a Save as, or an emptied canvas", () => {
+    const lost = () => {
+      const f = new DrawingFile();
+      f.restore(record);
+      f.sceneChanged(["s1"]);
+      f.resumed(f.beginResume(), "", false);
+      return f;
+    };
+    const opened = lost();
+    opened.opened({ name: "other.excalidraw", token: "" }, "x", ["n1"]);
+    const saved = lost();
+    saved.savedAs(writable, "x", saved.generation());
+    const emptied = lost();
+    emptied.sceneChanged([]);
+    for (const f of [opened, saved, emptied]) expect(f.lostLink()).toBeNull();
+    expect(emptied.record().link).toBeNull();
+    expect(saved.saveTarget()?.token).toBe("t");
+  });
+
+  test("a file found gone by a save back is lost only for the drawing that save was of", () => {
+    const f = new DrawingFile();
+    f.opened(writable, "fp", ["s1"]);
+    f.targetLost(f.generation() - 1);
+    expect(f.lostLink()).toBeNull();
+    f.targetLost(f.generation());
+    expect(f.lostLink()?.uri).toBe("content://docs/plan");
+    expect(f.saveTarget()).toBeNull();
+  });
+
+  test("a file opened without a known version is linked, with none", () => {
+    const f = new DrawingFile();
+    f.opened({ ...writable, version: undefined }, "fp", ["s1"]);
+    expect(f.saveTarget()?.version).toBe("");
   });
 
   test("an answer for another id, or after the drawing was replaced, is dropped", () => {
     const f = new DrawingFile();
     f.restore(record);
     const id = f.beginResume();
-    f.resumed("someone-else", "t2");
+    f.resumed("someone-else", "t2", false);
     expect(f.saveTarget()).toBeNull();
     f.opened({ name: "other.excalidraw", token: "" }, "x", ["s1"]);
-    f.resumed(id, "t2");
+    f.resumed(id, "t2", false);
     expect(f.saveTarget()).toBeNull();
   });
 
@@ -194,17 +246,17 @@ describe("after a restart", () => {
     const f = new DrawingFile();
     f.restore(record);
     const id = f.beginResume();
-    f.opened({ name: "other.excalidraw", token: "t-other", uri: "content://docs/other", place: "Documents" }, "x", ["s1"]);
-    f.resumed(id, "t-old");
-    expect(f.saveTarget()).toEqual({ uri: "content://docs/other", name: "other.excalidraw", place: "Documents", token: "t-other" });
+    f.opened({ name: "other.excalidraw", token: "t-other", uri: "content://docs/other", place: "Documents", version: "v9" }, "x", ["s1"]);
+    f.resumed(id, "t-old", false);
+    expect(f.saveTarget()).toEqual({ uri: "content://docs/other", name: "other.excalidraw", place: "Documents", version: "v9", token: "t-other" });
   });
 
   test("nor to a file the drawing was saved to with Save as since", () => {
     const f = new DrawingFile();
     f.restore(record);
     const id = f.beginResume();
-    f.savedAs({ uri: "content://docs/new", name: "new.excalidraw", place: "Documents", token: "t-new" }, "x", f.generation());
-    f.resumed(id, "t-old");
+    f.savedAs({ uri: "content://docs/new", name: "new.excalidraw", place: "Documents", version: "v9", token: "t-new" }, "x", f.generation());
+    f.resumed(id, "t-old", false);
     expect(f.saveTarget()?.token).toBe("t-new");
   });
 

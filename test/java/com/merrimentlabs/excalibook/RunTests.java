@@ -17,7 +17,7 @@ public final class RunTests {
 
   private static final List<Class<?>> TESTS = List.of(RoutesTest.class, LogTextTest.class, LogCallScanTest.class,
       ProtocolTest.class, CanvasColorTest.class, FileRulesTest.class,
-      DrawingFileRulesTest.class, UpdateCheckTest.class, UpdateRulesTest.class, OfflineTest.class, JobsTest.class);
+      DrawingFileRulesTest.class, SaveWriteTest.class, UpdateCheckTest.class, UpdateRulesTest.class, OfflineTest.class, JobsTest.class);
 
   public static void main(String[] args) {
     int failures = 0;

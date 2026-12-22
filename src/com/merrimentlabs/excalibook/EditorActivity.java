@@ -233,8 +233,8 @@ public final class EditorActivity extends Activity implements Bridge.Handler, Ga
   }
 
   @Override
-  public void writeback(Page page, String token, long size) {
-    writeBack.begin(page, token, size);
+  public void writeback(Page page, String token, long size, String expect) {
+    writeBack.begin(page, token, size, expect);
   }
 
   @Override
@@ -423,6 +423,7 @@ public final class EditorActivity extends Activity implements Bridge.Handler, Ga
     pickers.forget(view);
     setBackToPage(false);
     host.load(tint.color());
+    dialogs.dropQuestion();
     toast(R.string.page_reloaded, null);
   }
 

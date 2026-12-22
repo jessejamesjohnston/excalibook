@@ -5,6 +5,7 @@ hooks, the test files in Download, and the system's file dialog seen through uia
 import base64
 import re
 import time
+import xml.etree.ElementTree as ElementTree
 
 from devtools import PACKAGE, adb
 
@@ -69,11 +70,14 @@ def screen_nodes():
     adb("shell", "uiautomator", "dump", "/sdcard/xb-ui.xml", check=False)
     xml = adb("shell", "cat", "/sdcard/xb-ui.xml", check=False)
     adb("shell", "rm", "-f", "/sdcard/xb-ui.xml", check=False)
+    try:
+        root = ElementTree.fromstring(xml)
+    except ElementTree.ParseError:
+        return []  # uiautomator gives nothing while the screen is changing
     nodes = []
-    for n in re.findall(r"<node [^>]*>", xml):
-        attr = dict(re.findall(r'([\w-]+)="([^"]*)"', n))
-        x1, y1, x2, y2 = map(int, re.findall(r"\d+", attr.get("bounds", "[0,0][0,0]")))
-        nodes.append((attr.get("text", ""), attr.get("resource-id", ""), ((x1 + x2) // 2, (y1 + y2) // 2)))
+    for node in root.iter("node"):
+        x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds", "[0,0][0,0]")))
+        nodes.append((node.get("text", ""), node.get("resource-id", ""), ((x1 + x2) // 2, (y1 + y2) // 2)))
     return nodes
 
 

@@ -205,13 +205,13 @@ JSON and types it doesn't know; the shell must do the same.
 | `overlay` | `open`: boolean | A dialog, menu, popup, sidebar or Settings opened or closed | Record it for Back (section 7). |
 | `theme` | `color`: `#rrggbb` | The canvas color changed (the page sends `#121212` in dark mode, else the canvas background) | Parse it; if it isn't a color, ignore the message. Otherwise apply section 3 and keep the color. |
 | `ask` | `id`, `title`, `body`, `yes`, `no`: strings | The page needs a yes or no (replacing a canvas with unsaved changes) | Show a native dialog: `title` as its title, `body` as its message, `yes` and `no` as its two buttons. The `no` button has the keyboard's focus when it opens. Reply `ask.done` exactly once: Back, a tap outside or Escape answer no. |
-| `writeback` | `token`: string, `size`: number of bytes | A save starts to a file that came in through Open with or Share | Start collecting the bytes of one save for that token (section 8). |
+| `writeback` | `token`: string, `size`: number of bytes, `expect`: the version of the file the save may replace, or `any` | A save starts to a file the page holds a token for | Start collecting the bytes of one save for that token (section 8). |
 | binary | ArrayBuffer | Between `writeback` and `writeback.end` | Append to the save in progress. The page sends at most 4 MiB per chunk. |
 | `writeback.end` | `token` | Every byte of the save has been sent | Write the save (section 8) and reply `writeback.done`. |
 | `open.taken` | `count`: number | The page took a batch of files | Log the count. Nothing else. |
 | `pick.open` | `id`: string | The person chose Open | Open the system's Open dialog; answer with the picked file's batch carrying `id`, or `pick.done` (section 8.12). |
 | `pick.save` | `id`, `name`: strings | Save as, or Ctrl+S with no link | Open the system's Save dialog with `name`; answer `pick.done` with `id` (section 8.12). |
-| `file.resume` | `id`, `uri`: strings | At startup, the drawing's record has a link | Answer `file.resumed` with `id` (section 8.13). |
+| `file.resume` | `id`, `uri`: strings | The drawing's record has a link: at startup, and at Ctrl+S while the page has no token for it | Answer `file.resumed` with `id` (section 8.13). |
 | `link.open` | `url`: string | A web or mail link was clicked (section 2, 12) | Open it by `Routes.outbound` (section 2, 13), or refuse and log. |
 | `update.check` | none | Settings' Check for updates row was selected | One check at a time (`UpdateCheck`, off the main thread); answer `update.result`. |
 | `update.weekly` | `on`: boolean | The row's Check weekly switch | Store it, schedule or cancel the weekly job (`Updates`), answer `update.state`. |
@@ -226,17 +226,17 @@ JSON and types it doesn't know; the shell must do the same.
 | Message | Payload | When |
 |---|---|---|
 | `open.begin` | `pick`: the id of the Open it answers, or `""` | A batch of files starts (section 6) |
-| `open.file` | `name`, `mime`, `token`, `uri`, `place`: strings (`uri` and `place` only with a token) | One file of the batch starts; its bytes follow as binary messages |
+| `open.file` | `name`, `mime`, `token`, `uri`, `place`, `version`: strings (`uri`, `place` and `version` only with a token) | One file of the batch starts; its bytes follow as binary messages |
 | binary | ArrayBuffer, at most 4 MiB | The bytes of the current file, in order |
 | `open.failed` | none | The current file could not be read to the end; the page must drop what it received of it (section 6.6) |
 | `open.end` | none | The batch is complete |
 | `pick.done` | `id`, `outcome` (`picked`, `canceled`, `failed`); for a picked Save as `token`, `uri`, `name`, `place` | How a dialog the page asked for ended (section 8.12) |
-| `file.resumed` | `id`, `token` (`""` for none), `name`, `place` | The answer to `file.resume` (section 8.13) |
+| `file.resumed` | `id`, `token` (`""` for none), `gone` (`"true"` when write access was kept and the provider doesn't find the file), `name`, `place` | The answer to `file.resume` (section 8.13) |
 | `update.result` | `outcome` (`available`, `latest`, `none`, `offline`, `failed`), `version`, `shortMs`, `longMs` | A check's answer, with the message bar's times from Android's accessibility settings |
 | `update.state` | `weekly` (`"true"`/`"false"`), `notifications` (`on`, `ask`, `off`), `askOwed` (`"true"`/`"false"`) | How the switch and notifications stand; also sent on every resume |
 | `text.scale` | `scale` (the system font scale, `"1.3"`) | At ready and after every configuration change | The page sets `--xb-font-scale`, which sizes its own text, never Excalidraw's |
 | `layout.dir` | `dir` (`rtl` or `ltr`) | With `text.scale` | The page sets `data-xb-dir`; its own UI (Settings, the startup notice) lays out right to left under `rtl`, never Excalidraw's editor |
-| `writeback.done` | `token`; `ok`: `"true"` or `"false"`; when not ok, `damaged`: `"true"` or `"false"` | A save back finished (section 8) |
+| `writeback.done` | `token`; `ok`: `"true"` or `"false"`; when ok, `version`: the file's version now; when not, `damaged`: `"true"` or `"false"`, and `why`: `changed` (with `version`, the version the file is), `lost` or `""` | A save back finished (section 8) |
 | `ask.done` | `id`; `yes`: `"true"` or `"false"` | The person answered a question |
 
 ### What the shell calls on the page
@@ -259,7 +259,7 @@ harmful; files opened there are never linked and Ctrl+S always asks.
 
 1. `receiveFiles(handler)`: registers the handler that gets each batch of files from Open with and
    Share and sends `ready`. The handler receives an array of files, each with `name`, `mime`,
-   `blob` and `token`, and `uri` and `place` when Excalibook may write to it (the type
+   `blob` and `token`, and `uri`, `place` and `version` when Excalibook may write to it (the type
    `Incoming`). Batches are delivered whole, one call per batch, each file complete, in the order
    sent. A file with no name is called `file`. A batch that begins again drops what came before. An
    empty batch is acknowledged with `open.taken` and count 0 without calling the handler. A file
@@ -267,8 +267,9 @@ harmful; files opened there are never linked and Ctrl+S always asks.
 2. `requestOpen(id)`, `requestSaveTarget(id, name)`, `requestResume(id, uri)`: the drawing's Open
    and Save as dialogs and write access after a restart (section 8). Each carries a one-use id the
    page made; only an answer with that id resolves it, and anything else is dropped.
-3. `saveBack(token, blob)`: sends a save to the file behind a token and resolves with
-   `writeback.done`'s `ok` and `damaged`. Every save back goes through one queue: a transfer starts
+3. `saveBack(token, blob, expect)`: sends a save to the file behind a token, over the version
+   `expect`, and resolves with how it ended (`saved`, `changed`, `lost` or `failed`); an answer
+   that says none of these plainly is a failure. Every save back goes through one queue: a transfer starts
    only after the previous one has its `writeback.done`, so two saves never interleave.
 4. `ask(question)`: sends `ask` with a fresh `id` and resolves with the answer from `ask.done`
    with that id. Two questions in flight each get their own answer. Without the channel it uses
@@ -360,17 +361,29 @@ harmful; files opened there are never linked and Ctrl+S always asks.
    `writeback.done`. The bytes between a `writeback` and its `writeback.end` are that save's.
 4. **A save is written only when it is whole and its own.** The file is left untouched and the
    save fails when the token isn't one the shell gave the current page, when the end marker's
-   token isn't the one the save started with, or when the number of bytes isn't the size declared.
+   token isn't the one the save started with, when the number of bytes isn't the size declared, or
+   when the save doesn't say which version of the file it expects.
 5. **The write.** First the shell reads the whole existing file. If they can't be read, or the
    provider offers no stream for them, the save fails without writing: the shell never writes over
    a file it couldn't keep a copy of. Then the new bytes are written in one go, through a mode that
    truncates the file (a shorter drawing must not keep trailing bytes of the earlier version). A provider
    that can't open the file in a truncating mode fails the save; the page then offers Save as.
+   **Only over what the page has seen.** A file's version is the SHA-256 of its bytes. The shell
+   tells the page the version of every file it hands over with a token and of every file it
+   writes, the page keeps the version with the drawing's link, and every save names the version it
+   expects to replace. When the bytes just read are another version, something else changed the
+   file: nothing is written, and the reply says `changed` and which version the file is. The page
+   asks (item 15), and a yes saves again over that version and no later one. Bytes equal to the
+   ones being saved are a save with nothing to write. Only a file the person just chose in the Save
+   dialog, which asks before taking one that exists, is replaced whatever it holds (`any`). Between
+   the read and the write another app could still write the file; Android offers no lock for that.
 6. **If the write fails**, the original bytes are written back. If that fails too, the reply says
    `damaged: "true"` and the log says the file may be damaged.
 7. **The reply.** `writeback.done` with the token and `ok: "true"`, or `ok: "false"` with
-   `damaged`. The reason goes only to the log, never to the page; the page words the message. On
-   failure the token is forgotten (item 2).
+   `damaged` and `why`. `why` is `changed` as in item 5, `lost` when the file is gone or closed to
+   Excalibook (the provider doesn't find it, or refuses access), and empty for anything else, whose
+   reason goes only to the log; the page words the messages. On failure the token is forgotten
+   (item 2), except after `changed`, where it writes the save a yes leads to.
 8. **Log lines.** Every save back logs its outcome: on success a line containing `save back ok`
    and the byte count (the end-to-end check waits for those words), on failure the reason, which
    names no file (section 10).
@@ -383,15 +396,15 @@ harmful; files opened there are never linked and Ctrl+S always asks.
     that drawing that the person started (Open with, Share, Open, Save as), and only for a file
     Android granted Excalibook write access to. It is stored inside the drawing's own record in
     the page's storage (the same record and the same write as the drawing), with the file's
-    content URI, its name and its folder. Nothing infers a link: not from a name, not from the
+    content URI, its name, its folder and the version of its content at that Open or Save. Nothing infers a link: not from a name, not from the
     canvas having no file, not from anything kept apart from the drawing. The shell keeps no link
     of its own.
 11. **When it goes.** Whenever the canvas stops being that drawing, the link goes with it: another
     drawing replaces it, the canvas becomes empty (Clear, or undoing to nothing), or the drawing
     couldn't be read at startup (it is set aside with its record). Replacing the drawing starts a
     new undo history, so an undo never brings back the drawing before while the new file's link
-    stays. A save back that fails, or write access that can't be had back after a restart,
-    unlinks too. With no link, Ctrl+S asks where to save. The canvas counts as empty when no shape
+    stays. A save back that fails unlinks too, unless the file changed or is lost (item 15). With
+    no link, Ctrl+S asks where to save. The canvas counts as empty when no shape
     is left that isn't deleted (Excalidraw keeps deleted shapes; select all and Delete empties it).
     A backstop catches replacements by routes the page doesn't see: a drawing with shapes followed
     by one sharing none of them counts as replaced, and the link goes. It errs toward asking.
@@ -416,9 +429,10 @@ harmful; files opened there are never linked and Ctrl+S always asks.
 13. **After a restart.** The page reads the drawing's record and, if it has a link, sends
     `file.resume` with an id and the file's address. The shell answers `file.resumed`: a token if
     it kept write access to that address (a persisted grant, which the system dialogs offer) and
-    the provider still finds the file, else an empty token, and the page unlinks. Files' Open with
+    the provider still finds the file, else an empty token, and the file is lost (item 15). Files' Open with
     offers no persisted grant, so a drawing opened that way asks where to save after a restart,
-    with its name filled in.
+    with its name filled in. Android keeps persisted grants across an update of the app and drops
+    them with its data, as it does the page's storage with the link in it.
 14. **Saved, and seeing where.** The record also keeps the drawing's fingerprint at its last
     completed Open or Save; replacing the canvas asks first whenever the drawing differs from it
     (section 6.8). Saving a copy elsewhere (Save a copy, an export) is not a save of the drawing and
@@ -426,6 +440,20 @@ harmful; files opened there are never linked and Ctrl+S always asks.
     folder (`Saved to "plan.excalidraw" in Download`). The folder comes from the provider: the
     document's path when the app may read its parent, else the media store's relative path for
     the same file (`MediaStore.getMediaUri`), which covers the device's storage and Downloads.
+15. **A file that changed, and one that is lost.** Ctrl+S on a drawing whose file changed since
+    asks `Replace "plan.excalidraw"?` before anything is written: Cancel (which has the focus)
+    leaves the file and the link as they are, so the next Ctrl+S asks again; Replace writes over
+    the content the question was about. A link kept by a version of Excalibook that noted no
+    version asks the same once, and says that it can't tell. A file is **lost** when it can't be
+    reached, after a restart (item 13) or at a save (item 7): nothing is said until the person
+    saves; then Ctrl+S asks the shell for the file once more (it may be back), and if it still
+    can't be reached says `Can't save to "plan.excalidraw"` and why, with Save as
+    (the Save dialog, the name filled in) and Cancel. The drawing stays on the canvas, and the link
+    stays in its record, never written to, so a file put back where it was is saved to again.
+    Whenever the file is found not to hold the drawing any more (changed, gone, or a save that
+    failed), the drawing counts as unsaved, so replacing the canvas asks first: it may be the only
+    copy. A file only closed to Excalibook after a restart, as one opened from Files is, still holds it. There is one window (`singleTask`), so two Excalibook windows
+    never hold one file; another app or another device writing it is the case this covers.
 
 ## 9. When the page's renderer ends
 
@@ -433,7 +461,7 @@ harmful; files opened there are never linked and Ctrl+S always asks.
    the app must not end with it. The shell replaces the web view with a new one and loads the page
    again; the page restores the drawing from its own storage.
 2. Nothing of the old page carries over: its channel, its tokens and any save in progress, a
-   picker it was waiting on, and Back's overlay state are all dropped.
+   picker it was waiting on, a question of its own on screen, and Back's overlay state are all dropped.
 3. The person sees the toast "Excalibook reloaded the drawing" (resource `page_reloaded`). It names
    no cause, because the shell can't tell running out of memory from the other cases.
 4. The log records that the renderer ended and whether the system reported it as a crash.
@@ -568,15 +596,17 @@ The shell is accepted when all of this holds, on the release build unless a line
    without write access, canceled dialogs, Save as, Ctrl+S, writes, opened files and write-access
    answers arriving later in any order, storage saves at any moment, restarts through the real
    storage, a drawing that can't be read, Save a copy, Delete it, drops and pastes whose name and
-   content disagree, Excalidraw replacing the drawing by itself, write access lost, a file moved).
+   content disagree, Excalidraw replacing the drawing by itself, write access lost, a file moved
+   and back, something else writing a file).
    They run through the page's real modules (file commands, link rules, channel, command queue,
    record keeper, storage, kept copies) against a reference model, with the invariant of section
    8.10: Ctrl+S writes without asking only to the file of the most recent completed Open or Save
-   of the drawing on the canvas, and replacing unsaved work always asks when the page replaces it.
+   of the drawing on the canvas, never over content the page hasn't opened, saved or asked about,
+   and replacing unsaved work always asks when the page replaces it.
 2. The JVM tests under `test/java`, generated in both directions as the app standard asks: every
    combination of schemes, hosts, paths, frames and taps for navigations, and paths that try to
    leave the app's files (section 2); the redaction rules and the log-call scan (section 10); the
-   save and read rules; the content-URI, write-access and request-id rules and the dialog ledger
+   save and read rules, with the whole write of a save on files in memory (`SaveWrite`); the content-URI, write-access and request-id rules and the dialog ledger
    (section 8.12, random sequences against a reference); and that the message names and limits
    match `test/protocol.json`, which the page's tests check too.
 3. The tools' own tests (`tools/test_*.py`: the WebSocket framing the DevTools helper uses, and the license
@@ -585,8 +615,8 @@ The shell is accepted when all of this holds, on the release build unless a line
 4. The end-to-end checks (`tools/e2e.py`, run by `./dev smoke`) on an Android 17 emulator with
    the debug build: boot, persist (two results), export, incoming, saveback, savefail; the
    drawing's file (section 8.10): readonly (a file opened without write access is no link, and
-   Ctrl+S opens the Save dialog), restart (a file whose write access wasn't kept is no link after a
-   restart), history (the launch file counts once), emptied (select all and Delete, with the
+   Ctrl+S opens the Save dialog), restart (a file whose write access wasn't kept is lost after a
+   restart, and Ctrl+S says so), history (the launch file counts once), emptied (select all and Delete, with the
    keyboard, empty the canvas and the drawing is no file's any more), onemoment (a save forced in
    the instant after an Open replaces the drawing stores the new drawing with the new file),
    killedpick and crashedpick (a file picked after Android closed the app, or after the page's
@@ -594,7 +624,9 @@ The shell is accepted when all of this holds, on the release build unless a line
    again), noticeback (Back with the startup notice open
    closes the notice, section 7.4), saveas (the Save dialog, its toast with the
    folder, and the next Ctrl+S without a dialog), resume (that file is the drawing's again after a
-   restart) and savegate (a Save dialog answer without write access links nothing); narrow, keys,
+   restart), changed (the same file, changed by something else while Excalibook was closed: Cancel
+   leaves its bytes alone, Replace writes), gone (deleted: said so, then the Save dialog) and savegate (a Save dialog answer without write access links nothing); narrow, toprow (the top row's one height and center line at
+   every width), rtl (the app's own sentences right to left), keys, links,
    library, image, partway (section 6.6) and inplace (section 1.8), and offline last, which reads
    every log line of the run. The harness opens the page over DevTools (`tools/devtools.py`),
    reads the log, sends the debug commands of section 11 and taps the system's file dialog through
@@ -615,8 +647,8 @@ trackpad, light and dark. Screenshots of each, looked at.
 9. Open with while Excalibook is running, and from a cold start: one window; the file is not
    overwritten by the stored drawing.
 10. Save back: open a drawing from Files, change it, Ctrl+S: the file changes, no dialog. Make the
-    file unwritable (delete it in Files), Ctrl+S: the failure toast names the file and points to
-    Save as; the next Ctrl+S asks where to save.
+    file unwritable (delete it in Files), Ctrl+S: the question names the file and says why, and its
+    Save as opens the Save dialog.
 11. Restart: after closing Excalibook and after stopping it (`am force-stop`), the drawing, its
     view and its name are back; Ctrl+S behaves as section 8.10 requires.
 12. A file that fails partway (the debug hook of section 11.2, debug build): one toast, nothing

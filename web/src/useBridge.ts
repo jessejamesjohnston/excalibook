@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef } from "react";
 import type { AppState, ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import * as excalidrawLib from "@excalidraw/excalidraw";
 import { reportColor, reportOverlay } from "./android";
-import type { DrawingFile, Link } from "./drawingFile";
+import type { DrawingFile, SaveTarget } from "./drawingFile";
 import { closeExcalidrawDialog, excalidrawDialogOpen } from "./overlays";
 import { strings } from "./strings";
 
@@ -17,9 +17,9 @@ declare global {
       flush: () => Promise<void>;
       /** Back: closes what's open (the shell calls it while reportOverlay says so). */
       back: () => void;
-      /** Debug builds only: Excalidraw's API, its library, the version and the drawing's file, for tools/e2e.py. */
+      /** Debug builds only: Excalidraw's API, its library, the version and the file Ctrl+S writes to, for tools/e2e.py. */
       api?: ExcalidrawImperativeAPI | null;
-      file?: () => Link | null;
+      file?: () => SaveTarget | null;
       lib?: typeof excalidrawLib;
       version?: string;
     };
@@ -64,7 +64,7 @@ export function useBridge(
     if (__XB_DEBUG__) {
       // build.sh refuses a release page that contains this marker.
       console.info("xb-debug-hooks");
-      Object.assign(window.excalibookApp, { api, version: __APP_VERSION__, lib: excalidrawLib, file: () => file.linked() });
+      Object.assign(window.excalibookApp, { api, version: __APP_VERSION__, lib: excalidrawLib, file: () => file.saveTarget() });
     }
   }, [api, flush, closeAppOverlay, file]);
 

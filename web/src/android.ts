@@ -8,9 +8,11 @@
 
 /**
  * A file on its way to the canvas: its name, type and bytes. The shell adds a token and the
- * file's address and folder only when Excalibook may write to it.
+ * file's address, folder and version (of its content) only when Excalibook may write to it.
  */
-export type Incoming = { name: string; mime: string; blob: Blob; token: string; uri?: string; place?: string };
+export type Incoming = {
+  name: string; mime: string; blob: Blob; token: string; uri?: string; place?: string; version?: string;
+};
 
 /** A yes-or-no question in the shell's own dialog, with the words for its two buttons. */
 export type Question = { title: string; body: string; yes: string; no: string };
@@ -139,7 +141,7 @@ function onMessage(e: MessageEvent) {
       finishFile();
       receiving = {
         name: str(m.name) || "file", mime: str(m.mime), token: str(m.token),
-        ...(str(m.token) && str(m.uri) ? { uri: str(m.uri), place: str(m.place) } : {}), parts: [],
+        ...(str(m.token) && str(m.uri) ? { uri: str(m.uri), place: str(m.place), version: str(m.version) } : {}), parts: [],
       };
       break;
     case PROTOCOL.openFailed:
@@ -155,11 +157,11 @@ function onMessage(e: MessageEvent) {
     case PROTOCOL.fileResumed: {
       const waiting = resumeAnswers.get(str(m.id));
       resumeAnswers.delete(str(m.id));
-      waiting?.({ token: str(m.token), name: str(m.name), place: str(m.place) });
+      waiting?.({ token: str(m.token), gone: m.gone === "true", name: str(m.name), place: str(m.place) });
       break;
     }
     case PROTOCOL.writebackDone:
-      saveDone.get(str(m.token))?.({ ok: m.ok === "true", damaged: m.damaged === "true" });
+      saveDone.get(str(m.token))?.(saveResult(m));
       break;
     case PROTOCOL.updateResult:
       updateListeners.answer?.(updateAnswer(m));
@@ -255,8 +257,8 @@ export function requestSaveTarget(id: string, name: string): Promise<SaveAnswer>
 
 // ---- After a restart: write access to the drawing's file ------------------------------------
 
-/** The shell's answer: a token ("" when the file can't be written any more), its name and folder. */
-export type ResumeAnswer = { token: string; name: string; place: string };
+/** The shell's answer: a token ("" when the file can't be reached), whether the provider says it is gone, its name and folder. */
+export type ResumeAnswer = { token: string; gone: boolean; name: string; place: string };
 const resumeAnswers = new Map<string, (a: ResumeAnswer) => void>();
 
 /** Asks the shell for write access to the file at `uri` again (it kept the grant, if it could). */
@@ -271,18 +273,41 @@ export function requestResume(id: string, uri: string): Promise<ResumeAnswer> {
 
 // ---- Saving back ----------------------------------------------------------------------------
 
-/** How a save back ended: written, or not (and then whether the file may be damaged). */
-export type SaveResult = { ok: boolean; damaged: boolean };
+/**
+ * How a save back ended. "saved": written, and the file's version now. "changed": nothing was
+ * written, because the file isn't the version the save expected; the version it is. "lost": nothing
+ * was written, because the file is gone or closed to Excalibook. "failed": not written, and
+ * whether the file may be damaged.
+ */
+export type SaveResult =
+  | { end: "saved" | "changed"; version: string }
+  | { end: "lost" }
+  | { end: "failed"; damaged: boolean };
+
+/** What a save back expects of a file the person just chose in the Save dialog: anything. */
+export const ANY_VERSION = "any";
+
+/** The shell's answer, read strictly: anything it doesn't say plainly is a failed save. */
+function saveResult(m: Message): SaveResult {
+  if (m.ok === "true") return { end: "saved", version: str(m.version) };
+  if (m.why === "changed" && str(m.version)) return { end: "changed", version: str(m.version) };
+  if (m.why === "lost") return { end: "lost" };
+  return { end: "failed", damaged: m.damaged === "true" };
+}
+
 const saveDone = new Map<string, (r: SaveResult) => void>();
 /** Saves go one at a time: a transfer starts only after the one before has its answer. */
 let saveQueue: Promise<unknown> = Promise.resolve();
 
-/** Sends one save to the file behind `token` and resolves with the shell's answer. */
-export function saveBack(token: string, blob: Blob): Promise<SaveResult> {
+/**
+ * Sends one save to the file behind `token` and resolves with the shell's answer. The shell writes
+ * only when the file's content is still the version `expect`, or whatever it is with ANY_VERSION.
+ */
+export function saveBack(token: string, blob: Blob, expect: string): Promise<SaveResult> {
   const run = saveQueue.then(async () => {
     const bytes = await blob.arrayBuffer();
     const answer = new Promise<SaveResult>((resolve) => saveDone.set(token, resolve));
-    send({ type: PROTOCOL.writeback, token, size: bytes.byteLength });
+    send({ type: PROTOCOL.writeback, token, size: bytes.byteLength, expect });
     for (let at = 0; at < bytes.byteLength; at += PROTOCOL.chunkBytes) {
       channel?.postMessage(bytes.slice(at, at + PROTOCOL.chunkBytes));
     }

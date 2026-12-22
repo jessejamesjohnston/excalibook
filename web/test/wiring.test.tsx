@@ -125,10 +125,10 @@ describe("keys reach the page's file commands, never Excalidraw's", () => {
 
   test("Ctrl+S with a link saves back with its token, without asking", async () => {
     const { file } = await mountCommands();
-    file.opened({ name: "plan.excalidraw", token: "tok-plan", uri: "content://docs/plan", place: "Download" }, "fp", ["shape"]);
+    file.opened({ name: "plan.excalidraw", token: "tok-plan", uri: "content://docs/plan", place: "Download", version: "v1" }, "fp", ["shape"]);
     key({ ctrlKey: true, key: "s", code: "KeyS" });
     await flush();
-    expect(sent.find((m) => m.type === "writeback")).toMatchObject({ token: "tok-plan" });
+    expect(sent.find((m) => m.type === "writeback")).toMatchObject({ token: "tok-plan", expect: "v1" });
     expect(sent.map((m) => m.type)).not.toContain("pick.save");
   });
 
@@ -148,7 +148,7 @@ describe("keys reach the page's file commands, never Excalidraw's", () => {
 
   test("Ctrl+Shift+S always asks", async () => {
     const { file } = await mountCommands();
-    file.opened({ name: "plan.excalidraw", token: "tok-plan", uri: "content://docs/plan", place: "Download" }, "fp", ["shape"]);
+    file.opened({ name: "plan.excalidraw", token: "tok-plan", uri: "content://docs/plan", place: "Download", version: "v1" }, "fp", ["shape"]);
     key({ ctrlKey: true, shiftKey: true, key: "S", code: "KeyS" });
     await flush();
     expect(sent.map((m) => m.type)).toContain("pick.save");

@@ -112,8 +112,10 @@ class PageSubject implements Subject {
   async act(a: Action): Promise<Outcome> {
     this.asked = false;
     this.shell.writes = [];
+    this.shell.overwrote = null;
+    this.shell.saving = a.kind === "ctrlS";
     this.shell.saveDialogShown = false;
-    const person = !["complete", "storageSave", "restart", "restartUnreadable", "revoke", "move"].includes(a.kind);
+    const person = !["complete", "storageSave", "restart", "restartUnreadable", "revoke", "move", "back", "outside"].includes(a.kind);
     if (person) this.canvas.deliver();
     switch (a.kind) {
       case "draw": this.canvas.draw(); break;
@@ -127,7 +129,7 @@ class PageSubject implements Subject {
       case "openCanceled": this.shell.dialog = { file: null }; this.command(() => this.page.commands.open()); break;
       case "saveAs": this.shell.dialog = { file: a.file }; this.command(() => this.page.commands.saveAs()); break;
       case "saveAsCanceled": this.shell.dialog = { file: null }; this.command(() => this.page.commands.saveAs()); break;
-      case "ctrlS": this.shell.dialog = { file: null }; this.command(() => this.page.commands.save()); break;
+      case "ctrlS": this.answerYes = a.yes; this.shell.dialog = { file: null, yes: a.yes }; this.command(() => this.page.commands.save()); break;
       case "complete": {
         const yes = this.shell.complete(a.pick, a.ok);
         if (yes !== undefined) this.answerYes = yes;
@@ -160,12 +162,18 @@ class PageSubject implements Subject {
         break;
       }
       case "drop": case "paste": this.transfer(a); break;
-      case "revoke": case "move": this.shell.usable[a.file] = false; break;
+      case "move": this.shell.gone[a.file] = true; this.shell.usable[a.file] = false; break;
+      case "revoke": this.shell.usable[a.file] = false; break;
+      case "back": this.shell.gone[a.file] = false; this.shell.usable[a.file] = true; break;
+      case "outside": this.shell.changeOutside(a.file); break;
     }
-    await settle();
+    await settle(a.kind === "ctrlS" ? 8 : 4);
     const asked = this.asked || this.shell.saveDialogShown;
     const kept = (await this.page.storage.keptKeys()).length;
-    return { asked, wroteWithoutAsking: !asked && this.shell.writes.length ? this.shell.writes[0] : null, canvas: this.canvas.state.version, kept };
+    return {
+      asked, wroteWithoutAsking: !asked && this.shell.writes.length ? this.shell.writes[0] : null,
+      overwrote: this.shell.overwrote, canvas: this.canvas.state.version, kept,
+    };
   }
 }
 
@@ -181,14 +189,14 @@ describe("the drawing's file link", () => {
   test("a PNG holding a drawing, named .jpg, dropped over unsaved work asks, and its file is no longer the drawing's", async () => {
     expect(await run([
       S({ kind: "draw" }), S({ kind: "saveAs", file: "A" }), S({ kind: "complete", pick: 0, ok: true }), S({ kind: "draw" }),
-      S({ kind: "drop", name: "photo.jpg", content: "pngScene", yes: true }), S({ kind: "ctrlS" }),
+      S({ kind: "drop", name: "photo.jpg", content: "pngScene", yes: true }), S({ kind: "ctrlS", yes: true }),
     ])).toBeNull();
   });
 
   test("a Save as still writing when the canvas is cleared and redrawn never links the new drawing", async () => {
     expect(await run([
       S({ kind: "draw" }), S({ kind: "saveAs", file: "A" }), S({ kind: "clear" }), S({ kind: "draw" }),
-      S({ kind: "complete", pick: 0, ok: true }), S({ kind: "ctrlS" }),
+      S({ kind: "complete", pick: 0, ok: true }), S({ kind: "ctrlS", yes: true }),
     ])).toBeNull();
   });
 
@@ -196,7 +204,7 @@ describe("the drawing's file link", () => {
     expect(await run([
       S({ kind: "draw" }), S({ kind: "saveAs", file: "A" }), S({ kind: "complete", pick: 0, ok: true }),
       S({ kind: "open", file: "B", yes: true }), S({ kind: "complete", pick: 0, ok: true }), S({ kind: "storageSave" }),
-      S({ kind: "restart" }), S({ kind: "complete", pick: 0, ok: true }), S({ kind: "ctrlS" }),
+      S({ kind: "restart" }), S({ kind: "complete", pick: 0, ok: true }), S({ kind: "ctrlS", yes: true }),
     ])).toBeNull();
   });
 
@@ -204,37 +212,39 @@ describe("the drawing's file link", () => {
     expect(await run([
       S({ kind: "draw" }), S({ kind: "saveAs", file: "A" }), S({ kind: "complete", pick: 0, ok: true }),
       S({ kind: "foreignReplace" }), S({ kind: "storageSave" }), S({ kind: "restart" }),
-      S({ kind: "complete", pick: 0, ok: true }), S({ kind: "ctrlS" }),
+      S({ kind: "complete", pick: 0, ok: true }), S({ kind: "ctrlS", yes: true }),
     ])).toBeNull();
   });
 
   test("a save back finishing after Excalidraw replaced the drawing, before it reported it, marks nothing saved", async () => {
     expect(await run([
       S({ kind: "draw" }), S({ kind: "saveAs", file: "A" }), S({ kind: "complete", pick: 0, ok: true }), S({ kind: "draw" }),
-      S({ kind: "ctrlS" }), S({ kind: "foreignReplace" }), S({ kind: "complete", pick: 0, ok: false }),
-      S({ kind: "open", file: "B", yes: true }), S({ kind: "complete", pick: 0, ok: true }), S({ kind: "ctrlS" }),
+      S({ kind: "ctrlS", yes: true }), S({ kind: "foreignReplace" }), S({ kind: "complete", pick: 0, ok: false }),
+      S({ kind: "open", file: "B", yes: true }), S({ kind: "complete", pick: 0, ok: true }), S({ kind: "ctrlS", yes: true }),
     ])).toBeNull();
   });
 
-  test("a link lost at startup (no write access back) is kept lost in storage, even before Excalidraw's first report", async () => {
+  test("a file that can't be reached at startup stays the drawing's, and a later start that finds it saves there", async () => {
     expect(await run([
       S({ kind: "draw" }), S({ kind: "saveAs", file: "A" }), S({ kind: "complete", pick: 0, ok: true }), S({ kind: "storageSave" }),
       S({ kind: "revoke", file: "A" }), S({ kind: "restart" }), S({ kind: "complete", pick: 0, ok: true }), S({ kind: "storageSave" }),
-      S({ kind: "restart" }), S({ kind: "open", file: "B", yes: true }), S({ kind: "complete", pick: 0, ok: true }),
+      S({ kind: "ctrlS", yes: false }),
+      S({ kind: "back", file: "A" }), S({ kind: "restart" }), S({ kind: "complete", pick: 0, ok: true }), S({ kind: "ctrlS", yes: true }),
+      S({ kind: "complete", pick: 0, ok: true }),
     ])).toBeNull();
   });
 
   test("a save back finishing after Excalidraw replaced the drawing doesn't mark the drawing an undo brings back as saved", async () => {
     expect(await run([
       S({ kind: "draw" }), S({ kind: "saveAs", file: "A" }), S({ kind: "complete", pick: 0, ok: true }), S({ kind: "draw" }),
-      S({ kind: "ctrlS" }), S({ kind: "foreignReplace" }), S({ kind: "complete", pick: 0, ok: true }), S({ kind: "undo" }),
+      S({ kind: "ctrlS", yes: true }), S({ kind: "foreignReplace" }), S({ kind: "complete", pick: 0, ok: true }), S({ kind: "undo" }),
       S({ kind: "drop", name: "photo.jpg", content: "scene", yes: false }),
     ])).toBeNull();
   });
 
   test("a drawing opened from an image export with write access is not its file: Ctrl+S asks", async () => {
     expect(await run([
-      S({ kind: "open", file: "P", yes: true }), S({ kind: "complete", pick: 0, ok: true }), S({ kind: "ctrlS" }),
+      S({ kind: "open", file: "P", yes: true }), S({ kind: "complete", pick: 0, ok: true }), S({ kind: "ctrlS", yes: true }),
     ])).toBeNull();
   });
 
@@ -242,28 +252,28 @@ describe("the drawing's file link", () => {
     expect(await run([
       S({ kind: "draw" }), S({ kind: "saveAs", file: "A" }), S({ kind: "complete", pick: 0, ok: true }), S({ kind: "storageSave" }),
       S({ kind: "restart" }), S({ kind: "saveAs", file: "B" }), S({ kind: "complete", pick: 1, ok: true }),
-      S({ kind: "complete", pick: 0, ok: true }), S({ kind: "ctrlS" }),
+      S({ kind: "complete", pick: 0, ok: true }), S({ kind: "ctrlS", yes: true }),
     ])).toBeNull();
   });
 
   test("deleting every shape by hand empties the canvas: the next drawing's Ctrl+S asks", async () => {
     expect(await run([
       S({ kind: "draw" }), S({ kind: "saveAs", file: "A" }), S({ kind: "complete", pick: 0, ok: true }),
-      S({ kind: "deleteAll" }), S({ kind: "draw" }), S({ kind: "ctrlS" }),
+      S({ kind: "deleteAll" }), S({ kind: "draw" }), S({ kind: "ctrlS", yes: true }),
     ])).toBeNull();
   });
 
   test("Excalidraw replacing the drawing by itself leaves Ctrl+S asking", async () => {
     expect(await run([
       S({ kind: "draw" }), S({ kind: "saveAs", file: "A" }), S({ kind: "complete", pick: 0, ok: true }),
-      S({ kind: "foreignReplace" }), S({ kind: "ctrlS" }),
+      S({ kind: "foreignReplace" }), S({ kind: "ctrlS", yes: true }),
     ])).toBeNull();
   });
 
   test("after a restart with a drawing that couldn't be read, a new drawing's Ctrl+S asks", async () => {
     expect(await run([
       S({ kind: "draw" }), S({ kind: "saveAs", file: "A" }), S({ kind: "complete", pick: 0, ok: true }), S({ kind: "storageSave" }),
-      S({ kind: "restartUnreadable" }), S({ kind: "draw" }), S({ kind: "ctrlS" }),
+      S({ kind: "restartUnreadable" }), S({ kind: "draw" }), S({ kind: "ctrlS", yes: true }),
     ])).toBeNull();
   });
 
@@ -271,6 +281,66 @@ describe("the drawing's file link", () => {
     expect(await run([
       S({ kind: "storageSave" }), S({ kind: "restartUnreadable" }), S({ kind: "draw" }), S({ kind: "saveCopy" }),
       S({ kind: "open", file: "A", yes: false }), S({ kind: "complete", pick: 0, ok: true }),
+    ])).toBeNull();
+  });
+
+  const savedToA: Action[] = [S({ kind: "draw" }), S({ kind: "saveAs", file: "A" }), S({ kind: "complete", pick: 0, ok: true })];
+  const restarted: Action[] = [S({ kind: "storageSave" }), S({ kind: "restart" }), S({ kind: "complete", pick: 0, ok: true })];
+
+  test("a file changed by something else is asked about before the first save after a restart, and a no writes nothing", async () => {
+    expect(await run([
+      ...savedToA, ...restarted, S({ kind: "outside", file: "A" }), S({ kind: "draw" }),
+      S({ kind: "ctrlS", yes: false }), S({ kind: "complete", pick: 0, ok: true }),
+      S({ kind: "ctrlS", yes: false }), S({ kind: "complete", pick: 0, ok: true }), // asked again: a no settles nothing
+    ])).toBeNull();
+  });
+
+  test("a file opened after the drawing's own was lost is its file: Ctrl+S saves there without a word", async () => {
+    expect(await run([
+      ...savedToA, S({ kind: "storageSave" }), S({ kind: "revoke", file: "A" }), S({ kind: "restart" }), S({ kind: "complete", pick: 0, ok: true }),
+      S({ kind: "open", file: "B", yes: true }), S({ kind: "complete", pick: 0, ok: true }), S({ kind: "ctrlS", yes: true }),
+    ])).toBeNull();
+  });
+
+  test("a lost file that is back is saved to by the next Ctrl+S, without a restart", async () => {
+    expect(await run([
+      ...savedToA, S({ kind: "storageSave" }), S({ kind: "move", file: "A" }), S({ kind: "restart" }), S({ kind: "complete", pick: 0, ok: true }),
+      S({ kind: "draw" }), S({ kind: "ctrlS", yes: false }), S({ kind: "back", file: "A" }), S({ kind: "ctrlS", yes: true }),
+    ])).toBeNull();
+  });
+
+  test("Ctrl+S right after a start, before the shell answered about the file, still saves there", async () => {
+    expect(await run([
+      ...savedToA, S({ kind: "storageSave" }), S({ kind: "restart" }), S({ kind: "draw" }), S({ kind: "ctrlS", yes: true }),
+      S({ kind: "complete", pick: 0, ok: true }), S({ kind: "complete", pick: 0, ok: true }), S({ kind: "ctrlS", yes: true }),
+    ])).toBeNull();
+  });
+
+  test("a drawing whose file changed, is gone or failed to save is asked about before it is replaced, even with no edit", async () => {
+    const open: Action[] = [S({ kind: "open", file: "B", yes: false }), S({ kind: "complete", pick: 0, ok: true })];
+    // Changed, and the person chose Cancel to go and look at the other version.
+    expect(await run([...savedToA, S({ kind: "outside", file: "A" }), S({ kind: "ctrlS", yes: false }), S({ kind: "complete", pick: 0, ok: true }), ...open])).toBeNull();
+    // Gone, found out by a save.
+    expect(await run([...savedToA, S({ kind: "move", file: "A" }), S({ kind: "ctrlS", yes: false }), S({ kind: "complete", pick: 0, ok: true }), ...open])).toBeNull();
+    // Gone, found out at a start.
+    expect(await run([...savedToA, S({ kind: "storageSave" }), S({ kind: "move", file: "A" }), S({ kind: "restart" }), S({ kind: "complete", pick: 0, ok: true }), ...open])).toBeNull();
+    // A write that failed.
+    expect(await run([...savedToA, S({ kind: "ctrlS", yes: false }), S({ kind: "complete", pick: 0, ok: false }), ...open])).toBeNull();
+  });
+
+  test("a yes replaces the content found, and a change since the question is asked about again", async () => {
+    expect(await run([
+      ...savedToA, S({ kind: "outside", file: "A" }), S({ kind: "draw" }), S({ kind: "ctrlS", yes: true }),
+      S({ kind: "complete", pick: 0, ok: true }), S({ kind: "outside", file: "A" }), S({ kind: "complete", pick: 0, ok: true }),
+      S({ kind: "complete", pick: 0, ok: true }), S({ kind: "ctrlS", yes: false }), S({ kind: "complete", pick: 0, ok: true }),
+    ])).toBeNull();
+  });
+
+  test("a save finished just before the app ended, not yet noted with the drawing, is asked about rather than guessed", async () => {
+    expect(await run([
+      ...savedToA, S({ kind: "storageSave" }), S({ kind: "draw" }), S({ kind: "ctrlS", yes: true }), S({ kind: "complete", pick: 0, ok: true }),
+      S({ kind: "restart" }), S({ kind: "complete", pick: 0, ok: true }), S({ kind: "draw" }), S({ kind: "ctrlS", yes: true }),
+      S({ kind: "complete", pick: 0, ok: true }), S({ kind: "complete", pick: 0, ok: true }),
     ])).toBeNull();
   });
 

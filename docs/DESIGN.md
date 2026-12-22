@@ -135,8 +135,16 @@ page's `TokenTable` keeps its URI under it), and Ctrl+S sends the drawing's
 bytes with that token (`android.ts saveBack`); `Upload` checks the save is
 whole and its own, and `WriteBack` writes it in one go with mode "wt"
 (truncate). The file's current bytes are read first; if the write fails they
-are written back. If a save back fails while the canvas is still that drawing,
-the page drops its link to the file, so the next Ctrl+S asks where to save. Without write
+are written back. Those bytes are also how a save knows what it replaces: the shell
+hashes them (`SaveWrite`) and writes only when they are the version the page last opened or
+saved, which the page keeps with the link and sends with every save. A file changed since by
+another app, a sync or another device is asked about ("Replace…", with Cancel focused), and never
+written over silently; the hash is compared on every save, not only the first after a restart,
+since the bytes are in hand anyway. Size and modified time aren't used: providers
+leave them out or round them, and the content is the thing that would be lost. If a save back fails while the canvas is still that drawing,
+the page drops its link to the file, so the next Ctrl+S asks where to save. A file that is gone
+or closed to Excalibook is different: the link stays, unwritten, and Ctrl+S tries it again, then
+says the file can't be reached and offers Save as. Without write
 access, Save asks where to save. The save dialog
 starts in Download (`EXTRA_INITIAL_URI`).
 
@@ -154,8 +162,8 @@ name. After a restart the page asks write access back by the file's address
 (`file.resume`); the shell gives a token only for a kept (persisted) grant
 to a file the provider still finds. The Open and Save dialogs offer
 persisted grants; Files' Open with doesn't (checked on the API 37
-emulator), so a drawing opened from Files asks where to save after a
-restart, suggesting its name. "Saved" is the drawing's fingerprint at its
+emulator), so after a restart Ctrl+S on a drawing opened from Files says Excalibook no longer has
+access to the file and asks where to save, suggesting its name. "Saved" is the drawing's fingerprint at its
 last completed Open or Save, in the same record; Save a copy and exports
 change nothing. Excalidraw's own file handle, Save to file and export
 "Save to disk" aren't used, so nothing else can decide where Ctrl+S goes.

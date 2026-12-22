@@ -39,10 +39,16 @@ function fileRecordOf(value: unknown): FileRecord | null {
   if (!value || typeof value !== "object") return null;
   const { link, savedHash } = value as { link?: unknown; savedHash?: unknown };
   const hash = typeof savedHash === "string" ? savedHash : null;
-  const l = link as { uri?: unknown; name?: unknown; place?: unknown } | null | undefined;
+  const l = link as { uri?: unknown; name?: unknown; place?: unknown; version?: unknown } | null | undefined;
   const wellFormed = l && typeof l.uri === "string" && l.uri.startsWith("content:") && typeof l.name === "string"
     && typeof l.place === "string";
-  return { link: wellFormed ? { uri: l.uri as string, name: l.name as string, place: l.place as string } : null, savedHash: hash };
+  // A record without a version is one an earlier version of Excalibook kept: the link stands, and
+  // the first save back asks, since nobody knows whether the file changed (fileCommands.ts).
+  const version = typeof l?.version === "string" ? l.version : "";
+  return {
+    link: wellFormed ? { uri: l.uri as string, name: l.name as string, place: l.place as string, version } : null,
+    savedHash: hash,
+  };
 }
 
 const DB_NAME = "excalibook";

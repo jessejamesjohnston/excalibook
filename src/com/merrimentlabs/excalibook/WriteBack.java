@@ -11,9 +11,8 @@ import java.util.function.Supplier;
 /**
  * Saves back to a file the page was handed with a token (spec section 8). The bytes of a save
  * collect in the page's {@link Upload}; once whole and its own, the save is written on the file
- * thread: the file's current bytes are read first, the new ones written through a truncating
- * mode, and on a failed write the old bytes go back. The page hears only ok or not, and whether
- * the file may be damaged; the reason goes to the log.
+ * thread by {@link SaveWrite}, over the version of the file the page expects and no other. The page
+ * hears how it ended; an error's reason goes only to the log.
  */
 final class WriteBack {
   private final ContentResolver resolver;
@@ -26,9 +25,9 @@ final class WriteBack {
     this.current = current;
   }
 
-  /** {@code writeback}: a save to {@code token} of {@code size} bytes starts. */
-  void begin(Page page, String token, long size) {
-    page.upload = Upload.start(token, size, page.tokens.get(token) != null);
+  /** {@code writeback}: a save to {@code token} of {@code size} bytes, over the version {@code expect}, starts. */
+  void begin(Page page, String token, long size, String expect) {
+    page.upload = Upload.start(token, size, page.tokens.get(token) != null, expect);
   }
 
   /** A binary chunk of the save in progress. */
@@ -45,81 +44,52 @@ final class WriteBack {
     String token = upload == null ? endToken : upload.token();
     if (result.problem != null) {
       AppLog.warn("save back refused", LogText.reason(result.problem));
-      reply(page, token, Outcome.failed(false));
+      reply(page, token, SaveWrite.Outcome.of(SaveWrite.End.FAILED));
       return;
     }
     Uri uri = page.tokens.get(token);
     byte[] bytes = result.bytes;
+    String expect = upload.expect();
     jobs.background(() -> {
-      Outcome outcome = write(uri, bytes);
+      SaveWrite.Outcome outcome = SaveWrite.write(target(uri), bytes, expect);
       jobs.onMain(() -> reply(page, token, outcome));
     });
   }
 
-  private void reply(Page page, String token, Outcome outcome) {
+  private void reply(Page page, String token, SaveWrite.Outcome outcome) {
     if (page != current.get()) return;
-    if (outcome.ok) {
-      page.send(Protocol.WRITEBACK_DONE, "token", token, "ok", "true");
-    } else {
-      page.tokens.forget(token);
-      page.send(Protocol.WRITEBACK_DONE, "token", token, "ok", "false", "damaged", Boolean.toString(outcome.damaged));
+    switch (outcome.end) {
+      case SAVED:
+        page.send(Protocol.WRITEBACK_DONE, "token", token, "ok", "true", "version", outcome.version);
+        return;
+      case CHANGED:
+        // The token stays: the page asks, and a yes saves again over the version found.
+        page.send(Protocol.WRITEBACK_DONE, "token", token, "ok", "false", "damaged", "false", "why", "changed",
+            "version", outcome.version);
+        return;
+      case LOST:
+      case FAILED:
+      case DAMAGED:
+      default:
+        page.tokens.forget(token);
+        page.send(Protocol.WRITEBACK_DONE, "token", token, "ok", "false",
+            "damaged", Boolean.toString(outcome.end == SaveWrite.End.DAMAGED),
+            "why", outcome.end == SaveWrite.End.LOST ? "lost" : "");
     }
   }
 
-  /** How a write ended. */
-  static final class Outcome {
-    final boolean ok;
-    final boolean damaged;
-
-    private Outcome(boolean ok, boolean damaged) {
-      this.ok = ok;
-      this.damaged = damaged;
-    }
-
-    static Outcome failed(boolean damaged) {
-      return new Outcome(false, damaged);
-    }
-  }
-
-  /** On the file thread: the write itself, which never leaves the file worse than it found it if it can help it. */
-  private Outcome write(Uri uri, byte[] bytes) {
-    byte[] before;
-    try (InputStream in = resolver.openInputStream(uri)) {
-      if (in == null) {
-        AppLog.warn("save back failed: the provider offers no stream to keep a copy");
-        return Outcome.failed(false);
+  /** A file by its address, as {@link SaveWrite} reads and replaces it. */
+  private SaveWrite.Target target(Uri uri) {
+    return new SaveWrite.Target() {
+      @Override
+      public InputStream read() throws IOException {
+        return resolver.openInputStream(uri);
       }
-      before = BoundedRead.readAll(in, Protocol.MAX_FILE_BYTES);
-    } catch (IOException | RuntimeException e) {
-      AppLog.warn("save back failed: couldn't keep a copy of the file", LogText.error(e));
-      return Outcome.failed(false);
-    }
-    OutputStream out;
-    try {
-      out = resolver.openOutputStream(uri, "wt");
-      if (out == null) throw new IOException("no stream");
-    } catch (IOException | RuntimeException e) {
-      AppLog.warn("save back failed: the provider can't truncate the file", LogText.error(e));
-      return Outcome.failed(false);
-    }
-    try (OutputStream o = out) {
-      o.write(bytes);
-    } catch (IOException | RuntimeException e) {
-      AppLog.warn("save back failed while writing; putting the old file back", LogText.error(e));
-      return restore(uri, before);
-    }
-    AppLog.info("save back ok", LogValue.of(bytes.length));
-    return new Outcome(true, false);
-  }
 
-  private Outcome restore(Uri uri, byte[] before) {
-    try (OutputStream out = resolver.openOutputStream(uri, "wt")) {
-      if (out == null) throw new IOException("no stream");
-      out.write(before);
-      return Outcome.failed(false);
-    } catch (IOException | RuntimeException e) {
-      AppLog.warn("couldn't put the old file back; the file may be damaged", LogText.error(e));
-      return Outcome.failed(true);
-    }
+      @Override
+      public OutputStream replace() throws IOException {
+        return resolver.openOutputStream(uri, "wt");
+      }
+    };
   }
 }

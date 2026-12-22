@@ -19,6 +19,8 @@ final class Upload {
     WRONG_SIZE,
     /** The declared size is negative or over the limit. */
     BAD_SIZE,
+    /** The save doesn't say which version of the file it expects to replace. */
+    NO_EXPECTED_VERSION,
     /** An end marker or bytes arrived with no save in progress. */
     NOT_STARTED,
   }
@@ -37,18 +39,28 @@ final class Upload {
   private final String token;
   private final long declared;
   private final boolean tokenKnown;
+  private final String expect;
   private final ByteArrayOutputStream bytes = new ByteArrayOutputStream();
   private boolean overflow;
 
-  private Upload(String token, long declared, boolean tokenKnown) {
+  private Upload(String token, long declared, boolean tokenKnown, String expect) {
     this.token = token;
     this.declared = declared;
     this.tokenKnown = tokenKnown;
+    this.expect = expect;
   }
 
-  /** Starts a save to {@code token}; {@code tokenKnown} is whether the page's table holds it. */
-  static Upload start(String token, long declaredSize, boolean tokenKnown) {
-    return new Upload(token, declaredSize, tokenKnown);
+  /**
+   * Starts a save to {@code token}; {@code tokenKnown} is whether the page's table holds it, and
+   * {@code expect} the version of the file it may replace (SaveWrite).
+   */
+  static Upload start(String token, long declaredSize, boolean tokenKnown, String expect) {
+    return new Upload(token, declaredSize, tokenKnown, expect);
+  }
+
+  /** The version of the file the save may replace. */
+  String expect() {
+    return expect;
   }
 
   /** The token the save started with. */
@@ -71,6 +83,7 @@ final class Upload {
     if (!tokenKnown) return new Result(null, Problem.UNKNOWN_TOKEN);
     if (!token.equals(endToken)) return new Result(null, Problem.WRONG_END);
     if (!sizeOk()) return new Result(null, Problem.BAD_SIZE);
+    if (expect == null || expect.isEmpty()) return new Result(null, Problem.NO_EXPECTED_VERSION);
     if (overflow || bytes.size() != declared) return new Result(null, Problem.WRONG_SIZE);
     return new Result(bytes.toByteArray(), null);
   }

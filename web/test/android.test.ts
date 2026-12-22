@@ -45,27 +45,42 @@ const flush = () => new Promise((r) => setTimeout(r, 0));
 
 describe("saving back to the file behind a token", () => {
   test("the bytes go with the token, then the end marker, and the answer comes back", async () => {
-    const result = android.saveBack("tok-1", new Blob(["new drawing"]));
+    const result = android.saveBack("tok-1", new Blob(["new drawing"]), "v1");
     await flush();
-    expect(app.messages()).toEqual([{ type: "writeback", token: "tok-1", size: 11 }, { type: "writeback.end", token: "tok-1" }]);
-    app.say({ type: "writeback.done", token: "tok-1", ok: "true" });
-    expect(await result).toEqual({ ok: true, damaged: false });
+    expect(app.messages()).toEqual([{ type: "writeback", token: "tok-1", size: 11, expect: "v1" }, { type: "writeback.end", token: "tok-1" }]);
+    app.say({ type: "writeback.done", token: "tok-1", ok: "true", version: "v2" });
+    expect(await result).toEqual({ end: "saved", version: "v2" });
   });
 
   test("a save the app couldn't write says so, and whether the file may be damaged", async () => {
-    const plain = android.saveBack("tok-1", new Blob(["x"]));
+    const plain = android.saveBack("tok-1", new Blob(["x"]), "v1");
     await flush();
     app.say({ type: "writeback.done", token: "tok-1", ok: "false" });
-    expect(await plain).toEqual({ ok: false, damaged: false });
-    const damaged = android.saveBack("tok-1", new Blob(["x"]));
+    expect(await plain).toEqual({ end: "failed", damaged: false });
+    const damaged = android.saveBack("tok-1", new Blob(["x"]), "v1");
     await flush();
     app.say({ type: "writeback.done", token: "tok-1", ok: "false", damaged: "true" });
-    expect(await damaged).toEqual({ ok: false, damaged: true });
+    expect(await damaged).toEqual({ end: "failed", damaged: true });
+  });
+
+  test("a file that changed comes back with the version it is, a file gone as lost, and an answer that says neither as failed", async () => {
+    const answers = [
+      [{ why: "changed", version: "v9" }, { end: "changed", version: "v9" }],
+      [{ why: "changed" }, { end: "failed", damaged: false }],
+      [{ why: "lost" }, { end: "lost" }],
+      [{ why: "something new" }, { end: "failed", damaged: false }],
+    ] as const;
+    for (const [answer, want] of answers) {
+      const result = android.saveBack("tok-1", new Blob(["x"]), "v1");
+      await flush();
+      app.say({ type: "writeback.done", token: "tok-1", ok: "false", damaged: "false", ...answer });
+      expect(await result).toEqual(want);
+    }
   });
 
   test("two saves are sent one after the other, never interleaved", async () => {
-    const a = android.saveBack("ta", new Blob(["A"]));
-    const b = android.saveBack("tb", new Blob(["B"]));
+    const a = android.saveBack("ta", new Blob(["A"]), "v1");
+    const b = android.saveBack("tb", new Blob(["B"]), "v1");
     await flush();
     expect(app.messages().map((m) => `${m.type} ${m.token}`)).toEqual(["writeback ta", "writeback.end ta"]);
     app.say({ type: "writeback.done", token: "ta", ok: "true" });
@@ -366,7 +381,10 @@ describe("the drawing's file dialogs", () => {
     expect(app.messages().at(-1)).toEqual({ type: "file.resume", id: "r-1", uri: "content://docs/plan" });
     app.say({ type: "file.resumed", id: "r-other", token: "wrong", name: "x", place: "" });
     app.say({ type: "file.resumed", id: "r-1", token: "t", name: "plan.excalidraw", place: "Download" });
-    expect(await answer).toEqual({ token: "t", name: "plan.excalidraw", place: "Download" });
+    expect(await answer).toEqual({ token: "t", gone: false, name: "plan.excalidraw", place: "Download" });
+    const missing = android.requestResume("r-2", "content://docs/plan");
+    app.say({ type: "file.resumed", id: "r-2", token: "", gone: "true" });
+    expect(await missing).toEqual({ token: "", gone: true, name: "", place: "" });
   });
 });
 
@@ -381,7 +399,7 @@ describe("the channel's names and limits", () => {
   });
 
   test("a save is sent in chunks no larger than the limit", async () => {
-    const result = android.saveBack("tb", new Blob([new Uint8Array(android.PROTOCOL.chunkBytes * 2 + 5)]));
+    const result = android.saveBack("tb", new Blob([new Uint8Array(android.PROTOCOL.chunkBytes * 2 + 5)]), "v1");
     await flush();
     await flush();
     const chunks = app.sent.filter((m): m is ArrayBuffer => m instanceof ArrayBuffer).map((b) => b.byteLength);

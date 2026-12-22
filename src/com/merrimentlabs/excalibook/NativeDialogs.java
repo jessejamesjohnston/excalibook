@@ -15,6 +15,8 @@ import java.util.function.Consumer;
  */
 final class NativeDialogs {
   private final Activity activity;
+  /** The page's question on screen, or null. */
+  private AlertDialog asking;
 
   NativeDialogs(Activity activity) {
     this.activity = activity;
@@ -58,14 +60,23 @@ final class NativeDialogs {
         .setMessage(body.isEmpty() ? null : body)
         .setPositiveButton(yes, (d, w) -> once.answer(true))
         .setNegativeButton(no, (d, w) -> once.answer(false))
-        .setOnDismissListener(d -> once.answer(false))
+        .setOnDismissListener(d -> {
+          if (asking == d) asking = null;
+          once.answer(false);
+        })
         .create();
+    asking = dialog;
     dialog.setOnShowListener(d -> {
       Button cancel = dialog.getButton(DialogInterface.BUTTON_NEGATIVE);
       cancel.setFocusableInTouchMode(true);
       cancel.requestFocus();
     });
     dialog.show();
+  }
+
+  /** Takes down the page's question when the page that asked is gone: its buttons would do nothing. */
+  void dropQuestion() {
+    if (asking != null) asking.dismiss();
   }
 
   /** Passes on the first answer only. */

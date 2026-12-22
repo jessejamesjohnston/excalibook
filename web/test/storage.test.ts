@@ -313,7 +313,7 @@ describe("deleting a drawing set aside", () => {
 describe("the drawing's file record and the library", () => {
   test("the file link lives in the drawing's own record, written in the same save", async () => {
     const s = await relaunch();
-    const file = { link: { uri: "content://docs/plan", name: "plan.excalidraw", place: "Download" }, savedHash: "3:abc" };
+    const file = { link: { uri: "content://docs/plan", name: "plan.excalidraw", place: "Download", version: "v1" }, savedHash: "3:abc" };
     await s.saveScene([], appState({}), {}, file);
     const stored = JSON.parse((await raw("kv", "scene")) as string);
     expect(stored.excalibookFile).toEqual(file);
@@ -339,10 +339,17 @@ describe("the drawing's file record and the library", () => {
     }
   });
 
+  test("a record kept before versions were noted keeps its file, with no version", async () => {
+    const s = await relaunch();
+    const link = { uri: "content://docs/plan", name: "plan.excalidraw", place: "Download" };
+    await s.saveScene([], appState({}), {}, { link, savedHash: "3:abc" } as never);
+    expect((await (await relaunch()).loadScene())?.file).toEqual({ link: { ...link, version: "" }, savedHash: "3:abc" });
+  });
+
   test("a copy saved from a drawing set aside carries no link", async () => {
     const s = await relaunch();
     await s.saveScene([imageElement("img", "f1")] as never, appState({}), { f1: imageFile("f1") },
-      { link: { uri: "content://docs/plan", name: "plan.excalidraw", place: "Download" }, savedHash: null });
+      { link: { uri: "content://docs/plan", name: "plan.excalidraw", place: "Download", version: "v1" }, savedHash: null });
     const key = (await s.keepUnreadable())!;
     expect(JSON.parse((await s.loadKept(key))!).excalibookFile).toBeUndefined();
   });

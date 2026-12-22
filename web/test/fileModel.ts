@@ -8,6 +8,10 @@
 // asks when the page does the replacing (safety); and when the drawing has that file, with write
 // access in hand, Ctrl+S saves there without asking (liveness).
 //
+// Files change under the page too: anything else may write one (`outside`), take it away (`revoke`,
+// `move`) or bring it back (`back`). A save never replaces content the page hasn't opened, saved or
+// asked about, and a file that can't be reached is said so, stays the drawing's, and is never written.
+//
 // Things happen out of order, as on a device: a Save as or Ctrl+S write, the file an Open picked
 // and the answer about write access after a restart all arrive later (`complete`), while the
 // person keeps drawing, clears the canvas or drops files, and while the page saves to its storage.
@@ -47,7 +51,7 @@ export type Action =
   | { kind: "openCanceled" }
   | { kind: "saveAs"; file: FileId }
   | { kind: "saveAsCanceled" }
-  | { kind: "ctrlS" }
+  | { kind: "ctrlS"; yes: boolean }
   | { kind: "complete"; pick: number; ok: boolean }
   | { kind: "storageSave" }
   | { kind: "restart" }
@@ -57,7 +61,9 @@ export type Action =
   | { kind: "drop"; name: Name; content: Content; yes: boolean }
   | { kind: "paste"; name: Name; content: Content; yes: boolean }
   | { kind: "revoke"; file: FileId }
-  | { kind: "move"; file: FileId };
+  | { kind: "move"; file: FileId }
+  | { kind: "back"; file: FileId }
+  | { kind: "outside"; file: FileId };
 
 /** Actions that are the page's file commands: they run one at a time. */
 const COMMANDS = new Set<Action["kind"]>(["open", "openCanceled", "saveAs", "saveAsCanceled", "ctrlS", "drop", "paste"]);
@@ -68,6 +74,8 @@ export type Outcome = {
   asked: boolean;
   /** The file it started writing without asking, if any. */
   wroteWithoutAsking: FileId | null;
+  /** The content a write replaced during it, if one did. */
+  overwrote: { file: FileId; content: string } | null;
   /** The drawing on its canvas afterward, as the model numbers drawings (0: empty). */
   canvas: number;
   /** How many drawings that couldn't be read are kept aside. */
@@ -78,6 +86,11 @@ export type Outcome = {
 export interface Subject {
   act(action: Action): Promise<Outcome>;
 }
+
+/** What a file holds at the start, after something else writes it for the nth time, and after a save of a drawing. */
+export const startContent = (f: FileId) => `start ${f}`;
+export const outsideContent = (n: number) => `outside ${n}`;
+export const savedContent = (version: number) => JSON.stringify({ version });
 
 /** A seeded random source, so a failing sequence can be replayed. */
 export function seeded(seed: number) {
@@ -106,7 +119,7 @@ export function sequence(random: () => number, length: number): Action[] {
     () => ({ kind: "openCanceled" }),
     () => ({ kind: "saveAs", file: pick(SAVE_IDS) }), () => ({ kind: "saveAs", file: pick(SAVE_IDS) }),
     () => ({ kind: "saveAsCanceled" }),
-    () => ({ kind: "ctrlS" }), () => ({ kind: "ctrlS" }), () => ({ kind: "ctrlS" }),
+    () => ({ kind: "ctrlS", yes: yes() }), () => ({ kind: "ctrlS", yes: yes() }), () => ({ kind: "ctrlS", yes: yes() }),
     () => ({ kind: "complete", pick: Math.floor(random() * 4), ok: random() < 0.8 }),
     () => ({ kind: "complete", pick: Math.floor(random() * 4), ok: random() < 0.8 }),
     () => ({ kind: "complete", pick: Math.floor(random() * 4), ok: random() < 0.8 }),
@@ -115,6 +128,7 @@ export function sequence(random: () => number, length: number): Action[] {
     () => ({ kind: "saveCopy" }), () => ({ kind: "deleteIt", yes: yes() }),
     transfer("drop"), transfer("drop"), transfer("paste"),
     () => ({ kind: "revoke", file: file() }), () => ({ kind: "move", file: file() }),
+    () => ({ kind: "back", file: file() }), () => ({ kind: "outside", file: file() }), () => ({ kind: "outside", file: file() }),
   ];
   return Array.from({ length }, () => pick(makers)());
 }
@@ -123,11 +137,12 @@ export function sequence(random: () => number, length: number): Action[] {
 type Drawing = { version: number; count: number; lineage: number };
 const EMPTY: Drawing = { version: 0, count: 0, lineage: 0 };
 
-type Link = { file: FileId; active: boolean };
+/** `seen`: the file's content at the drawing's last completed Open or Save, which a save may replace. */
+type Link = { file: FileId; active: boolean; seen: string };
 type Pending =
-  | { kind: "write"; op: "saveAs" | "ctrlS"; file: FileId; gen: number; captured: number; works: boolean }
+  | { kind: "write"; op: "saveAs" | "ctrlS"; file: FileId; gen: number; captured: number; works: boolean; expect: string | null; yes: boolean }
   | { kind: "batch"; file: FileId; yes: boolean }
-  | { kind: "resume"; file: FileId; gen: number };
+  | { kind: "resume"; file: FileId; gen: number; retired: boolean };
 
 /** The reference model: what must be true after each action. */
 export class Model {
@@ -143,8 +158,13 @@ export class Model {
   /** The version at the drawing's last completed Open or Save to a file (null: never). */
   saved: number | null = null;
   usable: Record<FileId, boolean> = { A: true, B: true, R: true, P: true };
+  /** The files moved away: the provider doesn't find them, so they hold nothing for anyone. */
+  gone: Record<FileId, boolean> = { A: false, B: false, R: false, P: false };
+  /** What each file holds. */
+  private contents: Record<FileId, string> = { A: startContent("A"), B: startContent("B"), R: startContent("R"), P: startContent("P") };
+  private outsideWrites = 0;
   /** What the page last saved to its storage, as one moment: the drawing and its file record. */
-  private stored: { drawing: Drawing; link: FileId | null; saved: number | null } | null = null;
+  private stored: { drawing: Drawing; link: Link | null; saved: number | null } | null = null;
   kept = 0;
   pending: Pending[] = [];
 
@@ -186,7 +206,7 @@ export class Model {
     this.history = [this.drawing];
     this.at = 0;
     this.gen++;
-    this.link = link ? { file: link, active: true } : null;
+    this.link = link ? { file: link, active: true, seen: this.contents[link] } : null;
     this.saved = this.drawing.version;
   }
 
@@ -228,21 +248,61 @@ export class Model {
     if (p.kind === "resume") {
       // The answer is for the link still waiting for write access, and nothing else: a completed
       // Open or Save as since then retired the request.
-      if (p.gen !== this.gen || !this.link || this.link.active || this.link.file !== p.file) return null;
-      this.link = this.writable(p.file) ? { file: p.file, active: true } : null;
+      if (p.retired || p.gen !== this.gen || !this.link || this.link.active || this.link.file !== p.file) return null;
+      this.reach();
       return null;
     }
-    const ok = p.works && action.ok;
-    if (p.gen !== this.gen) return null; // the canvas is another drawing now: nothing changes
+    return this.completeWrite(p, action.ok, out);
+  }
+
+  /**
+   * The shell is asked for the drawing's file: with write access it can be saved to again; without,
+   * it stays the drawing's, lost. A file that is gone holds no copy, so the drawing isn't saved.
+   */
+  private reach() {
+    if (!this.link) return;
+    this.link = { ...this.link, active: this.writable(this.link.file) };
+    if (!this.link.active && this.gone[this.link.file]) this.saved = null;
+  }
+
+  /** A write reaches the file: over the content the page expects, or not at all. */
+  private completeWrite(p: Extract<Pending, { kind: "write" }>, ok: boolean, out: Outcome): string | null {
+    const sameDrawing = p.gen === this.gen;
+    const before = this.contents[p.file];
+    const text = savedContent(p.captured);
+    if (p.works && ok && before !== text && p.expect !== null && before !== p.expect) {
+      // Something else wrote the file since: nothing is written, and the person is asked, unless
+      // the canvas is another drawing by now.
+      if (!sameDrawing) return null;
+      if (!out.asked) return `${p.file} changed since it was last opened or saved, and nothing was asked`;
+      this.saved = null; // the file holds something else now: the canvas may be the drawing's only copy
+      // The yes was for the content found and the drawing as it is now.
+      if (p.yes) this.pending.push({ ...p, expect: before, captured: this.content, works: this.usable[p.file] });
+      return null;
+    }
+    const written = p.works && ok;
+    if (written && before !== text) {
+      if (out.overwrote?.file !== p.file || out.overwrote.content !== before) return `the save didn't replace ${p.file} as it was`;
+      this.contents[p.file] = text;
+    }
+    if (!sameDrawing) return null; // the canvas is another drawing now: nothing changes
     if (p.op === "saveAs") {
-      if (ok) {
-        this.link = { file: p.file, active: true };
+      if (written) {
+        this.link = { file: p.file, active: true, seen: text };
         this.saved = p.captured; // what was written, not what is on the canvas now
       }
       return null;
     }
-    if (ok) this.saved = p.captured;
-    else this.link = null;
+    if (written) {
+      this.saved = p.captured;
+      if (this.link) this.link = { ...this.link, seen: text };
+      return null;
+    }
+    this.saved = null;
+    if (!p.works) {
+      if (!out.asked) return `${p.file} can't be reached, and nothing said so`;
+      if (this.link) this.link = { ...this.link, active: false };
+    } else this.link = null;
     return null;
   }
 
@@ -275,9 +335,14 @@ export class Model {
         return null;
       case "saveAs":
         if (!FILES[action.file].writable || !this.usable[action.file]) return null;
-        this.pending.push({ kind: "write", op: "saveAs", file: action.file, gen: this.gen, captured: this.content, works: true });
+        this.pending.push({ kind: "write", op: "saveAs", file: action.file, gen: this.gen, captured: this.content, works: true, expect: null, yes: false });
         return null;
       case "ctrlS": {
+        // With no write access in hand yet, or lost, the shell is asked for the file (again).
+        if (this.link && !this.link.active) {
+          for (const p of this.pending) if (p.kind === "resume") p.retired = true;
+          this.reach();
+        }
         const target = this.link?.active ? this.link.file : null;
         if (out.wroteWithoutAsking !== null && out.wroteWithoutAsking !== target) {
           return `Ctrl+S wrote ${out.wroteWithoutAsking} without asking; the drawing's file is ${target ?? "none"}`;
@@ -289,14 +354,15 @@ export class Model {
           return `Ctrl+S asked where to save a drawing whose file is ${target}`;
         }
         if (target !== null && out.wroteWithoutAsking === target) {
-          this.pending.push({ kind: "write", op: "ctrlS", file: target, gen: this.gen, captured: this.content, works: this.usable[target] });
+          this.pending.push({ kind: "write", op: "ctrlS", file: target, gen: this.gen, captured: this.content,
+            works: this.usable[target], expect: this.link!.seen, yes: action.yes });
         }
         return null;
       }
       case "complete":
         return this.complete(action, out);
       case "storageSave":
-        this.stored = { drawing: this.drawing, link: this.link?.file ?? null, saved: this.saved };
+        this.stored = { drawing: this.drawing, link: this.link, saved: this.saved };
         return null;
       case "restart": {
         const s = this.stored ?? { drawing: EMPTY, link: null, saved: null };
@@ -306,8 +372,8 @@ export class Model {
         this.gen++;
         this.pending = [];
         this.saved = s.saved;
-        this.link = s.link ? { file: s.link, active: false } : null;
-        if (s.link) this.pending.push({ kind: "resume", file: s.link, gen: this.gen });
+        this.link = s.link ? { ...s.link, active: false } : null;
+        if (s.link) this.pending.push({ kind: "resume", file: s.link.file, gen: this.gen, retired: false });
         return null;
       }
       case "restartUnreadable":
@@ -333,6 +399,14 @@ export class Model {
       case "revoke":
       case "move":
         this.usable[action.file] = false;
+        if (action.kind === "move") this.gone[action.file] = true;
+        return null;
+      case "back":
+        this.usable[action.file] = true;
+        this.gone[action.file] = false;
+        return null;
+      case "outside":
+        this.contents[action.file] = outsideContent(++this.outsideWrites);
         return null;
       default:
         return null;
@@ -355,6 +429,7 @@ export async function check(subject: Subject, actions: Action[], stepTimeout = 2
     const out = await Promise.race([subject.act(action), hung]);
     clearTimeout(timer);
     if (out === "hung") return `the step didn't finish within ${stepTimeout} ms`;
+    if (out.overwrote && action.kind !== "complete") return `${action.kind} replaced what ${out.overwrote.file} held`;
     const problem = model.step(action, out);
     if (problem) return problem;
     if (out.canvas !== model.content) return `the canvas shows drawing ${out.canvas}; it should show ${model.content}`;
@@ -362,8 +437,10 @@ export async function check(subject: Subject, actions: Action[], stepTimeout = 2
     return null;
   };
   for (const action of actions) {
-    const waiting = model.commandInFlight(action);
-    const problem = (waiting >= 0 ? await run({ kind: "complete", pick: waiting, ok: true }) : null) ?? (await run(action));
+    // More than once when a completed write leads to another: a yes to replacing a changed file.
+    let problem: string | null = null;
+    for (let waiting; !problem && (waiting = model.commandInFlight(action)) >= 0; ) problem = await run({ kind: "complete", pick: waiting, ok: true });
+    problem ??= await run(action);
     if (problem) return `${problem}\n  after: ${done.map((a) => JSON.stringify(a)).join("\n         ")}`;
   }
   return null;

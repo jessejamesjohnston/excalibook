@@ -39,17 +39,31 @@ def check_saveback(run):
     run.ok("saveback", saved and '"xb-saved"' in content, f"log {saved}, file holds the new shape: {'xb-saved' in content}")
 
 
+def nudge(run):
+    """Changes the drawing, so a save has something new to write."""
+    run.page.eval(f"{API}.updateScene({{ elements: {API}.getSceneElements().map(e => ({{ ...e, x: e.x + 5, version: e.version + 1 }})) }})")
+
+
+def question(title, answer):
+    """Waits for the app's own question with `title` and taps `answer`; whether it showed and was answered."""
+    return wait_for(lambda: any(t == title for t, _, _ in screen_nodes()), 15) and tap(answer)
+
+
 def check_savefail(run):
+    """The drawing's file deleted while the drawing is open: Ctrl+S says so and writes nothing;
+    Cancel leaves the drawing on the canvas, with no file to write to."""
     adb("shell", "rm", f"/sdcard/Download/{PREFIX}.excalidraw")
     delete_test_files()
     mark()
-    run.page.eval(f"{API}.setToast(null)")
-    run.page.eval(f"{API}.updateScene({{ elements: {API}.getSceneElements().map(e => ({{ ...e, x: e.x + 5, version: e.version + 1 }})) }})")
+    nudge(run)
+    shapes = run.page.eval(f"{API}.getSceneElements().length")
     press_save(run)
-    toast = run.page.wait("(() => { const t = document.querySelector('.Toast__message');"
-                          " return t && t.textContent.startsWith(\"Couldn't\") && t.textContent; })()",
-                          what="the failure toast")
-    run.ok("savefail", f"Couldn't save to {PREFIX}.excalidraw" in toast, f"toast {toast!r}")
+    told = question(f'Can\'t save to "{PREFIX}.excalidraw"', "Cancel")
+    time.sleep(1)
+    after = run.page.eval(f"[{API}.getSceneElements().length, excalibookApp.file()]")
+    made = download_file(f"{PREFIX}.excalidraw")
+    run.ok("savefail", told and after == [shapes, None] and not made and not dialog_in_front(),
+           f"said so {told}, shapes and file after {after} (before {shapes}), file made again {bool(made)}")
 
 
 def check_readonly(run):
@@ -125,6 +139,59 @@ def check_resume(run):
            f"file before {before!r}, after {after!r}, Ctrl+S wrote {wrote} without the dialog {not asked}")
 
 
+def check_changed(run):
+    """The drawing's file changed by something else while Excalibook was closed: the first Ctrl+S
+    asks. Cancel leaves the file byte for byte as it was; Replace writes the drawing, and the next
+    Ctrl+S asks nothing. Runs after resume."""
+    name = f"{PREFIX}-saveas.excalidraw"
+    theirs = "changed by something else"
+    run.page.eval("excalibookApp.flush()")
+    time.sleep(1)
+    adb("shell", "am", "force-stop", PACKAGE)
+    adb("shell", f"echo -n '{theirs}' > /sdcard/Download/{name}")
+    adb("shell", "am", "start", "-n", f"{PACKAGE}/.EditorActivity")
+    time.sleep(2)
+    run.connect()
+    run.page.wait("excalibookApp.file()?.uri ?? false", what="the drawing's file")
+    nudge(run)
+    press_save(run)
+    asked = question(f'Replace "{name}"?', "Cancel")
+    time.sleep(1)
+    kept = download_file(name)
+    mark()
+    press_save(run)
+    again = question(f'Replace "{name}"?', "Replace")
+    wrote = wait_log("save back ok")
+    replaced = download_file(name)
+    nudge(run)
+    mark()
+    press_save(run)
+    quiet = wait_log("save back ok")
+    run.ok("changed", asked and kept == theirs and again and wrote and '"xb-saveas"' in replaced and quiet,
+           f"asked {asked}, untouched after Cancel {kept == theirs}, asked again {again}, "
+           f"replaced {'xb-saveas' in replaced}, the next save asked nothing {quiet}")
+
+
+def check_gone(run):
+    """The drawing's file deleted while Excalibook was closed: the drawing is back, and the first
+    Ctrl+S says the file can't be reached; Save as then makes one, which is the drawing's file.
+    Runs after changed."""
+    name = f"{PREFIX}-saveas.excalidraw"
+    adb("shell", "rm", f"/sdcard/Download/{name}")
+    run.restart()
+    time.sleep(1)
+    back = run.page.eval(f"[{API}.getSceneElements().some(e => e.id === 'xb-saveas'), excalibookApp.file()]")
+    press_save(run)
+    told = question(f'Can\'t save to "{name}"', "Save as")
+    shown = wait_for(dialog_in_front, 10)
+    time.sleep(1.5)
+    saved = shown and tap("save")
+    linked = run.page.wait("excalibookApp.file()?.name ?? false", what="the new file")
+    time.sleep(1)
+    run.ok("gone", back == [True, None] and told and saved and linked == name and '"xb-saveas"' in download_file(name),
+           f"drawing and file after the restart {back}, said so {told}, saved through the dialog {saved}, file now {linked!r}")
+
+
 def check_savegate(run):
     """A Save dialog answer Excalibook may not write to writes nothing and links nothing."""
     run.blank_canvas()
@@ -140,8 +207,9 @@ def check_savegate(run):
 
 
 def check_restart(run):
-    """After a restart the drawing keeps its file only if Android kept Excalibook's write access to it.
-    A test file never has kept access (the system's dialogs grant that), so it comes back unlinked."""
+    """After a restart Ctrl+S writes to the drawing's file only if Android kept Excalibook's write
+    access to it. A test file never has kept access (the system's dialogs grant that; Files' Open
+    with doesn't), so the drawing comes back and Ctrl+S says the file can't be reached."""
     run.blank_canvas()
     incoming(f"{PREFIX}-restart.excalidraw", drawing(["xb-restart"]))
     run.page.wait(f"{API}.getSceneElements().some(e => e.id === 'xb-restart')", what="the drawing")
@@ -149,8 +217,12 @@ def check_restart(run):
     run.restart()
     time.sleep(2)
     after = run.page.eval(f"[{API}.getSceneElements().some(e => e.id === 'xb-restart'), excalibookApp.file()]")
-    run.ok("restart", before == f"{PREFIX}-restart.excalidraw" and after == [True, None],
-           f"linked before {before!r}; after (drawing kept, link) {after}")
+    mark()
+    press_save(run)
+    told = question(f'Can\'t save to "{PREFIX}-restart.excalidraw"', "Cancel")
+    wrote = wait_log("save back ok", timeout=2)
+    run.ok("restart", before == f"{PREFIX}-restart.excalidraw" and after == [True, None] and told and not wrote,
+           f"file before {before!r}; after (drawing kept, file) {after}; Ctrl+S said so {told}, wrote {wrote}")
 
 
 def check_history(run):

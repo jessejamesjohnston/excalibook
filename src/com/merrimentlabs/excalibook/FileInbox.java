@@ -140,6 +140,8 @@ final class FileInbox {
     /** Whether the file may be the drawing's link (content, write access granted), and its folder. */
     boolean linkable;
     String place = "";
+    /** The version of its bytes (SaveWrite.version), for a file that may be the drawing's link. */
+    String version = "";
     /** 0 when the bytes are good, else the toast's string resource. */
     int problem;
   }
@@ -175,6 +177,7 @@ final class FileInbox {
     try (InputStream in = opener.open(uri)) {
       if (in == null) throw new IOException("no stream");
       r.bytes = BoundedRead.readAll(in, Protocol.MAX_FILE_BYTES);
+      if (r.linkable) r.version = SaveWrite.version(r.bytes);
     } catch (BoundedRead.TooLargeException e) {
       AppLog.warn("file too large while reading", LogText.fileName(r.name));
       r.problem = R.string.too_large;
@@ -194,7 +197,8 @@ final class FileInbox {
     }
     String token = r.linkable ? page.tokens.add(r.uri) : "";
     page.send(Protocol.OPEN_FILE, "name", r.name, "mime", r.mime, "token", token,
-        "uri", token.isEmpty() ? "" : r.uri.toString(), "place", token.isEmpty() ? "" : r.place);
+        "uri", token.isEmpty() ? "" : r.uri.toString(), "place", token.isEmpty() ? "" : r.place,
+        "version", token.isEmpty() ? "" : r.version);
     for (int at = 0; at < r.bytes.length; at += Protocol.CHUNK_BYTES) {
       page.sendBytes(Arrays.copyOfRange(r.bytes, at, Math.min(r.bytes.length, at + Protocol.CHUNK_BYTES)));
     }

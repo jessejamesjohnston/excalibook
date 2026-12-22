@@ -16,17 +16,28 @@
 // - Every pick (Open, Save as) carries a one-use id; an answer for any other id is dropped, and
 //   a cancel or failure retires the id. Nothing is matched by file name.
 // - A file without write access never becomes a link.
-// - "Saved" is the drawing's fingerprint at its last completed Open or Save, kept in the record.
-// - Any doubt (the shell can't give write access back, a save back fails) unlinks: Ctrl+S asks.
+// - "Saved" is the drawing's fingerprint at its last completed Open or Save, kept in the record. It
+//   goes when the file is found not to hold that drawing any more (changed, gone, or a save that
+//   failed): the canvas may be its only copy, so replacing it asks.
+// - A link carries the version of the file's content at that Open or Save (the shell's hash of its
+//   bytes). Every save back names it, and the shell writes only over that very content: a file
+//   changed since by anything else is asked about first (fileCommands.ts).
+// - A linked file that can't be reached (gone, or its write access not kept across a restart) stays
+//   the drawing's file but is lost: nothing is written there, and Ctrl+S says so and asks where to
+//   save. Each Ctrl+S and each start tries it again. A save back that fails in any other way unlinks.
 
-/** Where a linked file is: its address for the shell, and its name and folder for people. */
-export type Link = { uri: string; name: string; place: string };
+/**
+ * Where a linked file is: its address for the shell, its name and folder for people, and the
+ * version of its content at the drawing's last completed Open or Save ("" when that isn't known: a
+ * record kept by a version of Excalibook that didn't note it).
+ */
+export type Link = { uri: string; name: string; place: string; version: string };
 
 /** What the drawing's record keeps about its file. */
 export type FileRecord = { link: Link | null; savedHash: string | null };
 
 /** A file as it arrives: with a token and address only when Excalibook may write to it. */
-export type ArrivingFile = { name: string; token: string; uri?: string; place?: string };
+export type ArrivingFile = { name: string; token: string; uri?: string; place?: string; version?: string };
 
 /** What Ctrl+S may write to without asking: the linked file and the token that writes it. */
 export type SaveTarget = Link & { token: string };
@@ -42,6 +53,8 @@ export class DrawingFile {
   private link: Link | null = null;
   /** The token that writes the linked file this session; null until the shell gives one. */
   private token: string | null = null;
+  /** Whether the linked file couldn't be reached when it was last tried this session. */
+  private lost = false;
   private savedHash: string | null = null;
   /** The one pick (Open or Save as) whose answer is awaited, by id. */
   private pick: string | null = null;
@@ -81,6 +94,7 @@ export class DrawingFile {
     this.link = record?.link ?? null;
     this.savedHash = record?.savedHash ?? null;
     this.token = null;
+    this.lost = false;
     return this.link?.uri ?? null;
   }
 
@@ -90,15 +104,24 @@ export class DrawingFile {
     return this.resume;
   }
 
-  /** The shell's answer to a resume: a token, or "" when the file can't be written any more. */
-  resumed(id: string, token: string) {
+  /**
+   * The shell's answer to a resume: a token, or "" when the file can't be reached: then it is lost.
+   * `gone`: the provider doesn't find it, so the drawing isn't saved anywhere. (A file that is only
+   * closed to Excalibook, as one opened from Files is after a restart, still holds it.)
+   */
+  resumed(id: string, token: string, gone: boolean) {
     if (id !== this.resume) return;
     this.resume = null;
-    if (token) {
-      this.token = token;
-      return;
-    }
-    this.unlink();
+    this.lost = !token;
+    if (token) this.token = token;
+    else if (gone) this.notSaved(this.gen);
+  }
+
+  /** The file no longer holds the drawing `generation` was: it counts as unsaved until it is saved again. */
+  notSaved(generation: number) {
+    if (generation !== this.gen || this.savedHash === null) return;
+    this.savedHash = null;
+    this.changed();
   }
 
   /** Starts a pick; the one before it, if any, is retired. Returns the new pick's id. */
@@ -124,8 +147,9 @@ export class DrawingFile {
     this.gen++;
     this.shapes = new Set(shapes);
     this.resume = null;
+    this.lost = false;
     if (file && file.token && file.uri) {
-      this.link = { uri: file.uri, name: file.name, place: file.place ?? "" };
+      this.link = { uri: file.uri, name: file.name, place: file.place ?? "", version: file.version ?? "" };
       this.token = file.token;
     } else {
       this.link = null;
@@ -143,7 +167,8 @@ export class DrawingFile {
   savedAs(file: SaveTarget, fingerprint: string, generation: number): boolean {
     if (generation !== this.gen) return false;
     this.resume = null;
-    this.link = { uri: file.uri, name: file.name, place: file.place };
+    this.lost = false;
+    this.link = { uri: file.uri, name: file.name, place: file.place, version: file.version };
     this.token = file.token;
     this.savedHash = fingerprint;
     this.changed();
@@ -153,10 +178,12 @@ export class DrawingFile {
   /**
    * A save back to the linked file completed with the drawing as it was at `fingerprint` under
    * `generation` (any change of drawing changes the generation, and drops or replaces the token).
+   * `version` is the file's content now.
    */
-  savedBack(fingerprint: string, generation: number) {
+  savedBack(fingerprint: string, generation: number, version: string) {
     if (generation !== this.gen) return;
     this.savedHash = fingerprint;
+    if (this.link) this.link = { ...this.link, version };
     this.changed();
   }
 
@@ -170,13 +197,31 @@ export class DrawingFile {
     return this.link;
   }
 
+  /** The linked file while Excalibook has no way to write it: not asked for yet, or lost when last tried. */
+  unreachedLink(): Link | null {
+    return this.token ? null : this.link;
+  }
+
+  /** The linked file when it couldn't be reached: Ctrl+S tries again, says so, and asks where to save. */
+  lostLink(): Link | null {
+    return this.lost ? this.link : null;
+  }
+
+  /** A save back started under `generation` found the file gone or closed to Excalibook: it is lost. */
+  targetLost(generation: number) {
+    if (generation !== this.gen || !this.link) return;
+    this.token = null;
+    this.lost = true;
+  }
+
   /** A save back started under `generation` failed: the link goes, if the canvas is still that drawing. */
   saveBackFailed(generation: number) {
     if (generation === this.gen) this.unlink();
   }
 
-  /** Forgets the link (a save back failed, the file is gone): the next Ctrl+S asks. */
+  /** Forgets the link (a save back failed, the canvas became another drawing): the next Ctrl+S asks. */
   unlink() {
+    this.lost = false;
     if (!this.link && !this.token) return;
     this.link = null;
     this.token = null;
@@ -199,6 +244,11 @@ export class DrawingFile {
     this.gen++;
     this.resume = null;
     this.unlink();
+  }
+
+  /** Whether the drawing was saved before and its file is known not to hold it any more, or was never saved at all. */
+  savedNowhere(): boolean {
+    return this.savedHash === null;
   }
 
   /** Whether replacing the canvas would lose work that isn't saved to a file. */

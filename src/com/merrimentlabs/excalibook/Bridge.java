@@ -25,7 +25,7 @@ final class Bridge implements WebViewCompat.WebMessageListener {
 
     void ask(Page page, String id, String title, String body, String yes, String no);
 
-    void writeback(Page page, String token, long size);
+    void writeback(Page page, String token, long size, String expect);
 
     void writebackBytes(Page page, byte[] bytes);
 
@@ -96,7 +96,7 @@ final class Bridge implements WebViewCompat.WebMessageListener {
             m.optString("no"));
         break;
       case Protocol.WRITEBACK:
-        handler.writeback(page, m.optString("token"), m.optLong("size", -1));
+        handler.writeback(page, m.optString("token"), m.optLong("size", -1), m.optString("expect"));
         break;
       case Protocol.WRITEBACK_END:
         handler.writebackEnd(page, m.optString("token"));

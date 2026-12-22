@@ -37,8 +37,8 @@ export function createRecordKeeper(file: DrawingFile, schedule: (snapshot: () =>
     file.sceneChanged(liveShapes(scene[0]));
     return [scene[0], scene[1], scene[2], file.record()];
   };
-  // A change to the record is kept even before Excalidraw's first report (a link lost at startup,
-  // when write access can't be had back): the snapshot reads the live scene.
+  // A change to the record is kept even before Excalidraw's first report (a drawing whose
+  // file is found gone at startup counts as unsaved): the snapshot reads the live scene.
   const stop = file.onChange(() => schedule(snapshot));
   return {
     sceneChanged(elements, appState, files) {

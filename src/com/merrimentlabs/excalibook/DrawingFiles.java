@@ -16,7 +16,7 @@ import java.util.function.Supplier;
  * file gets a token, and so can become a link, only when it is a content file Android granted
  * write access to (FileRules.mayLink); after a restart a token is given back only for a file whose
  * write access was kept and which the provider still finds. Anything else is no token: Ctrl+S
- * asks. The shell keeps no file link of its own: the link lives in the drawing's record.
+ * says the file can't be reached and asks. The shell keeps no file link of its own: the link lives in the drawing's record.
  */
 final class DrawingFiles implements Pickers.PageAnswers {
   private final ContentResolver resolver;
@@ -91,21 +91,24 @@ final class DrawingFiles implements Pickers.PageAnswers {
       String place = "";
       if (kept) {
         try {
-          name = ProviderFiles.facts(resolver, uri).name;
-          place = placeOf.apply(uri);
-          found = true;
+          ProviderFiles.Facts facts = ProviderFiles.facts(resolver, uri);
+          name = facts.name;
+          found = facts.found;
+          if (found) place = placeOf.apply(uri);
         } catch (RuntimeException e) {
-          // The file moved or the provider refuses: no link.
+          // The file moved or the provider refuses: no token.
         }
       }
       boolean ok = FileRules.mayResume(uri.getScheme(), kept, found);
+      // With write access kept, a file the provider doesn't find is gone; without it, nobody can tell.
+      boolean gone = kept && !found;
       AppLog.info("write access to the drawing's file after a restart", LogValue.of(ok));
       String fileName = name;
       String folder = place;
       jobs.onMain(() -> {
         if (page != current.get()) return;
-        page.send(Protocol.FILE_RESUMED, "id", id, "token", ok ? page.tokens.add(uri) : "", "name", fileName,
-            "place", folder);
+        page.send(Protocol.FILE_RESUMED, "id", id, "token", ok ? page.tokens.add(uri) : "",
+            "gone", Boolean.toString(gone), "name", fileName, "place", folder);
       });
     });
   }

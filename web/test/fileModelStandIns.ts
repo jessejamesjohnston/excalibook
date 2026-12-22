@@ -3,7 +3,7 @@
 // real magic numbers, a canvas that behaves as Excalidraw does where the page meets it (reports
 // changes after the fact, keeps deleted shapes, handles what the page leaves to it), and a shell
 // that speaks the real messages and holds its answers until the sequence lets them through.
-import { FILES, type Content, type FileId, type Name } from "./fileModel";
+import { FILES, outsideContent, startContent, type Content, type FileId, type Name } from "./fileModel";
 
 const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
@@ -118,7 +118,7 @@ export class FakeCanvas {
 
 type Pending =
   | { kind: "batch"; id: string; file: FileId; yes: boolean }
-  | { kind: "write"; token: string; works: boolean }
+  | { kind: "write"; token: string; file: FileId | undefined; works: boolean; expect: string; text: string; yes: boolean }
   | { kind: "resume"; id: string; uri: string };
 
 /** The shell: dialogs answered as the sequence says, tokens, write access, and answers held until `complete`. */
@@ -127,12 +127,19 @@ export class FakeShell {
   tokens = new Map<string, FileId>();
   persisted = new Set<FileId>();
   usable: Record<FileId, boolean> = { A: true, B: true, R: true, P: true };
+  gone: Record<FileId, boolean> = { A: false, B: false, R: false, P: false };
+  /** Ctrl+S is under way: the write access it asks for is answered at once, not held. */
+  saving = false;
   pending: Pending[] = [];
   dialog: { file: FileId | null; yes?: boolean } = { file: null };
   /** During one action: whether the Save dialog showed, and which files a write was started on. */
   saveDialogShown = false;
   writes: FileId[] = [];
-  private upload: string | null = null;
+  /** What each file holds (a file's version is its content), and what a write replaced during one action. */
+  contents: Record<FileId, string> = { A: startContent("A"), B: startContent("B"), R: startContent("R"), P: startContent("P") };
+  overwrote: { file: FileId; content: string } | null = null;
+  private outsideWrites = 0;
+  private upload: { token: string; expect: string; bytes: number[] } | null = null;
   private n = 0;
 
   install() {
@@ -146,6 +153,10 @@ export class FakeShell {
   say(m: object | ArrayBuffer) {
     const data = m instanceof ArrayBuffer ? m : JSON.stringify(m);
     for (const l of [...this.listeners]) l({ data } as MessageEvent);
+  }
+  /** Something else writes the file. */
+  changeOutside(f: FileId) {
+    this.contents[f] = outsideContent(++this.outsideWrites);
   }
   private mint(f: FileId) {
     const token = `tok-${++this.n}`;
@@ -162,7 +173,10 @@ export class FakeShell {
     setTimeout(() => this.say(m));
   }
   private fromPage(m: string | ArrayBuffer) {
-    if (m instanceof ArrayBuffer) return;
+    if (m instanceof ArrayBuffer) {
+      this.upload?.bytes.push(...new Uint8Array(m));
+      return;
+    }
     const msg = JSON.parse(m);
     switch (msg.type) {
       case "pick.open":
@@ -182,15 +196,20 @@ export class FakeShell {
         break;
       }
       case "file.resume":
-        this.pending.push({ kind: "resume", id: msg.id, uri: msg.uri });
+        if (this.saving) setTimeout(() => this.resume(msg.id, msg.uri));
+        else this.pending.push({ kind: "resume", id: msg.id, uri: msg.uri });
         break;
       case "writeback":
-        this.upload = msg.token;
+        this.upload = { token: msg.token, expect: msg.expect, bytes: [] };
         break;
       case "writeback.end": {
         const f = this.tokens.get(msg.token);
-        if (this.upload === msg.token && f) this.writes.push(f);
-        this.pending.push({ kind: "write", token: msg.token, works: this.upload === msg.token && f !== undefined && this.writable(f) });
+        const whole = this.upload?.token === msg.token;
+        if (whole && f) this.writes.push(f);
+        this.pending.push({
+          kind: "write", token: msg.token, file: f, works: whole && f !== undefined && this.writable(f),
+          expect: this.upload?.expect ?? "", text: String.fromCharCode(...(this.upload?.bytes ?? [])), yes: this.dialog.yes ?? true,
+        });
         this.upload = null;
         break;
       }
@@ -198,27 +217,43 @@ export class FakeShell {
         break;
     }
   }
-  /** Lets one held answer through. Returns the batch's "yes" when it was an opened file. */
+  /** Lets one held answer through. Returns the person's answer to the question it may bring up. */
   complete(pick: number, ok: boolean): boolean | undefined {
     if (!this.pending.length) return undefined;
     const [p] = this.pending.splice(pick % this.pending.length, 1);
     if (p.kind === "write") {
-      this.say({ type: "writeback.done", token: p.token, ok: String(p.works && ok), damaged: "false" });
-      return undefined;
+      this.finishWrite(p, ok);
+      return p.yes;
     }
     if (p.kind === "resume") {
-      const f = (Object.keys(FILES) as FileId[]).find((k) => this.uri(k) === p.uri);
-      const token = f && this.persisted.has(f) && this.writable(f) ? this.mint(f) : "";
-      this.say({ type: "file.resumed", id: p.id, token, name: f ? FILES[f].name : "", place: "" });
+      this.resume(p.id, p.uri);
       return undefined;
     }
     const token = this.writable(p.file) ? this.mint(p.file) : "";
     if (token) this.persisted.add(p.file);
     this.say({ type: "open.begin", pick: p.id });
-    this.say({ type: "open.file", name: FILES[p.file].name, mime: "", token, uri: token ? this.uri(p.file) : "", place: FILES[p.file].place });
+    this.say({ type: "open.file", name: FILES[p.file].name, mime: "", token, uri: token ? this.uri(p.file) : "", place: FILES[p.file].place, version: token ? this.contents[p.file] : "" });
     this.say(bytesOf(FILES[p.file].imageExport ? "pngScene" : "scene").slice().buffer);
     this.say({ type: "open.end" });
     return p.yes;
+  }
+  private resume(id: string, uri: string) {
+    const f = (Object.keys(FILES) as FileId[]).find((k) => this.uri(k) === uri);
+    const token = f && this.persisted.has(f) && this.writable(f) ? this.mint(f) : "";
+    this.say({ type: "file.resumed", id, token, gone: String(!!f && this.gone[f]), name: f ? FILES[f].name : "", place: "" });
+  }
+  /** The shell's own rule (SaveWrite.java): written only over the version the page expects. */
+  private finishWrite(p: Extract<Pending, { kind: "write" }>, ok: boolean) {
+    const done = (m: object) => this.say({ type: "writeback.done", token: p.token, ...m });
+    if (!p.works || !p.file) return done({ ok: "false", damaged: "false", why: "lost" });
+    if (!ok) return done({ ok: "false", damaged: "false", why: "" });
+    const before = this.contents[p.file];
+    if (before !== p.text) {
+      if (p.expect !== "any" && p.expect !== before) return done({ ok: "false", damaged: "false", why: "changed", version: before });
+      this.overwrote = { file: p.file, content: before };
+      this.contents[p.file] = p.text;
+    }
+    done({ ok: "true", version: p.text });
   }
 }
 

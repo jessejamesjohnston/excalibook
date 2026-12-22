@@ -64,7 +64,7 @@ soon as I can manage; this is a one-person project.
   builds; `tools/apk_check.py` fails a release build that contains them.
 - **Stored data.** The current drawing, its images, the library and the view live in the app's
   private storage (IndexedDB and SharedPreferences). Stored with the drawing, in the same
-  record, is the address (content URI), name and folder of the file it was last opened from or
+  record, is the address (content URI), name, folder and a hash of the content of the file it was last opened from or
   saved to, so Ctrl+S can save there again after a restart. An address alone can't write: the
   shell writes only with a token it hands out for a file Android still grants write access to.
   Backup is off (`allowBackup="false"`).

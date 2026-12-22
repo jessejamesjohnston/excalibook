@@ -98,6 +98,8 @@ export const strings = {
   openFailed: "Couldn't open the file. Try again.",
   reopenTitle: (name: string) => `Reopen "${name}"?`,
   reopenBody: "The changes you made since you last saved it will be lost",
+  /** The same, when the file changed or was gone, so the drawing on the canvas isn't in any file. */
+  reopenUnsavedBody: "The drawing on the canvas isn't in that file. Save it to another file first if you want to keep it.",
   reopen: "Reopen",
   cancel: "Cancel",
 
@@ -113,6 +115,19 @@ export const strings = {
   saveBackFailed: (name: string) => `Couldn't save to ${name}. Use Save as to save the drawing somewhere else.`,
   saveBackDamaged: (name: string) =>
     `Couldn't save to ${name}, and the file may be damaged. Your drawing is still here. Use Save as to keep it in another file.`,
+
+  /** Ctrl+S when the drawing's file isn't what Excalibook last opened or saved: nothing is written before the answer. */
+  replaceTitle: (name: string) => `Replace "${name}"?`,
+  replaceChangedBody:
+    "The file changed after Excalibook last opened or saved it. Replacing it loses those changes. To keep both, choose Cancel, then Save as.",
+  /** The same, for a drawing an earlier version of Excalibook kept without noting its file's content. */
+  replaceUnknownBody:
+    "Excalibook can't tell whether the file changed since you last saved it. Replacing it loses what it holds now. To keep both, choose Cancel, then Save as.",
+  replace: "Replace",
+  /** Ctrl+S when the drawing's file can't be reached; Save as is the button. */
+  lostTitle: (name: string) => `Can't save to "${name}"`,
+  lostBody:
+    "Excalibook can't reach the file. It may have been moved or deleted, or Android may have closed it to Excalibook. Your drawing is still here.",
 
   /** Replaces Excalidraw's empty-library hint, whose Browse link is gone (web/patches.ts). */
   emptyLibraryHint: "Select an item on the canvas to add it here, or open a .excalidrawlib file with the menu below",
