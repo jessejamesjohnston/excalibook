@@ -54,15 +54,34 @@ final class ProviderFiles {
     } catch (IOException | RuntimeException e) {
       // Not a document this provider can place; try the media columns.
     }
-    Uri media = uri;
-    if (DocumentsContract.isDocumentUri(context, uri)) {
-      try {
-        media = MediaStore.getMediaUri(context, uri);
-      } catch (RuntimeException e) {
-        media = null; // Not a file the media store knows.
-      }
-    }
+    Uri media = mediaUri(context, uri);
     return media == null ? "" : lastFolder(resolver, media);
+  }
+
+  /** The media store's address for a file, or null for one it doesn't know. */
+  private static Uri mediaUri(Context context, Uri uri) {
+    if (!DocumentsContract.isDocumentUri(context, uri)) return uri;
+    try {
+      return MediaStore.getMediaUri(context, uri);
+    } catch (RuntimeException e) {
+      return null;
+    }
+  }
+
+  /**
+   * Whether a file is in the system's trash. The media store still opens a trashed file by its
+   * number, for reading and writing, and empties it 30 days later: a save there would say it was
+   * saved and then be deleted. False for a file whose provider doesn't say.
+   */
+  static boolean inTrash(Context context, Uri uri) {
+    Uri media = mediaUri(context, uri);
+    if (media == null) return false;
+    try (Cursor c = context.getContentResolver().query(media, new String[] {MediaStore.MediaColumns.IS_TRASHED}, null,
+        null, null)) {
+      return c != null && c.moveToFirst() && c.getInt(0) == 1;
+    } catch (RuntimeException e) {
+      return false; // The provider has no such column, or refuses.
+    }
   }
 
   /** The last folder of a media file's relative path ("Download/plans/" gives "plans"), or "". */

@@ -25,11 +25,13 @@ final class DrawingFiles implements Pickers.PageAnswers {
   private final Supplier<Page> current;
   private final Predicate<Uri> mayWrite;
   private final Function<Uri, String> placeOf;
+  private final Predicate<Uri> inTrash;
 
   DrawingFiles(ContentResolver resolver, Jobs jobs, Supplier<FileInbox> inbox, Supplier<Page> current,
-      Predicate<Uri> mayWrite, Function<Uri, String> placeOf) {
+      Predicate<Uri> mayWrite, Function<Uri, String> placeOf, Predicate<Uri> inTrash) {
     this.resolver = resolver;
     this.placeOf = placeOf;
+    this.inTrash = inTrash;
     this.jobs = jobs;
     this.inbox = inbox;
     this.current = current;
@@ -93,7 +95,7 @@ final class DrawingFiles implements Pickers.PageAnswers {
         try {
           ProviderFiles.Facts facts = ProviderFiles.facts(resolver, uri);
           name = facts.name;
-          found = facts.found;
+          found = facts.found && !inTrash.test(uri);
           if (found) place = placeOf.apply(uri);
         } catch (RuntimeException e) {
           // The file moved or the provider refuses: no token.

@@ -60,12 +60,12 @@ public final class EditorActivity extends Activity implements Bridge.Handler, Ga
     dialogs = new NativeDialogs(this);
     // (The lambdas read host and inbox when a dialog answers, after both exist.)
     drawingFiles = new DrawingFiles(getContentResolver(), jobs, () -> inbox, () -> host.current(),
-        Variant.mayWrite(this::hasWriteGrant), this::placeOf);
+        Variant.mayWrite(this::hasWriteGrant), this::placeOf, this::inTrash);
     pickers = new Pickers(this, drawingFiles, this::toast);
     host = new PageHost(this, root, new Gatekeeper(getAssets(), this), new PageUi(this, dialogs, pickers), this);
     inbox = new FileInbox(getContentResolver(), jobs, Variant.opener(getContentResolver()),
         Variant.mayWrite(this::hasWriteGrant), this::placeOf, host::current, this::toast);
-    writeBack = new WriteBack(getContentResolver(), jobs, host::current);
+    writeBack = new WriteBack(getContentResolver(), jobs, host::current, this::inTrash);
 
     host.load(tint.color());
     // The weekly update check's schedule follows its switch (asks GitHub nothing).
@@ -107,6 +107,10 @@ public final class EditorActivity extends Activity implements Bridge.Handler, Ga
 
   private String placeOf(Uri uri) {
     return ProviderFiles.place(getApplicationContext(), uri);
+  }
+
+  private boolean inTrash(Uri uri) {
+    return ProviderFiles.inTrash(getApplicationContext(), uri);
   }
 
   private boolean hasWriteGrant(Uri uri) {

@@ -3,9 +3,11 @@ package com.merrimentlabs.excalibook;
 
 import android.content.ContentResolver;
 import android.net.Uri;
+import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 /**
@@ -18,11 +20,13 @@ final class WriteBack {
   private final ContentResolver resolver;
   private final Jobs jobs;
   private final Supplier<Page> current;
+  private final Predicate<Uri> inTrash;
 
-  WriteBack(ContentResolver resolver, Jobs jobs, Supplier<Page> current) {
+  WriteBack(ContentResolver resolver, Jobs jobs, Supplier<Page> current, Predicate<Uri> inTrash) {
     this.resolver = resolver;
     this.jobs = jobs;
     this.current = current;
+    this.inTrash = inTrash;
   }
 
   /** {@code writeback}: a save to {@code token} of {@code size} bytes, over the version {@code expect}, starts. */
@@ -83,6 +87,7 @@ final class WriteBack {
     return new SaveWrite.Target() {
       @Override
       public InputStream read() throws IOException {
+        if (inTrash.test(uri)) throw new FileNotFoundException("in the trash");
         return resolver.openInputStream(uri);
       }
 

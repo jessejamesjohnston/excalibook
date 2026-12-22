@@ -82,9 +82,9 @@ warning.
 ## Automated: `./dev smoke`
 
 Needs the debug build installed (`./build.sh debug && ./dev install`).
-Twenty-nine checks, in the app's own WebView over DevTools and, for the
+Thirty checks, in the app's own WebView over DevTools and, for the
 system's file dialogs and the app's own questions, through uiautomator. `persist` and `links`
-report two results each, so a full run prints thirty-one. They leave the canvas as they found it and
+report two results each, so a full run prints thirty-two. They leave the canvas as they found it and
 delete their `xb-smoke*` files from Download. The harness is `tools/e2e.py`
 (the runner and the editor's checks), `tools/file_checks.py` (the drawing's
 file), `tools/session.py` (the page connection and test drawings),
@@ -110,6 +110,7 @@ state, so check the weekly switch's state with TalkBack on.
 | incoming | Open with a `.excalidraw` file replaces the canvas and takes the file's name |
 | saveback | Ctrl+S, sent to the page over DevTools, writes the opened drawing back to its file; the check reads the file back |
 | savefail | the drawing's file deleted while the drawing is open: Ctrl+S says the file can't be reached, and Cancel leaves the drawing and writes nothing |
+| trashed | the drawing's file in the system's trash: Ctrl+S says the file can't be reached, and writes nothing there |
 | readonly | a file opened without write access is not the drawing's file: Ctrl+S opens the Save dialog and writes nothing |
 | restart | after a restart, a file whose write access Android didn't keep is never written: the drawing is back, and Ctrl+S says the file can't be reached |
 | history | a file the app was started with opens on a fresh start, and not again when the same start comes back from Recents |

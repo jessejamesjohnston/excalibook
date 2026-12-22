@@ -66,6 +66,25 @@ def check_savefail(run):
            f"said so {told}, shapes and file after {after} (before {shapes}), file made again {bool(made)}")
 
 
+def check_trashed(run):
+    """The drawing's file moved to the system's trash while the drawing is open: the media store would
+    still take the write, and delete it later, so Ctrl+S says the file can't be reached instead."""
+    name = f"{PREFIX}-trashed.excalidraw"
+    run.blank_canvas()
+    incoming(name, drawing(["xb-trashed"]))
+    run.page.wait(f"{API}.getSceneElements().some(e => e.id === 'xb-trashed')", what="the drawing")
+    uri = run.page.eval("excalibookApp.file()?.uri")
+    adb("shell", "content", "update", "--uri", uri, "--bind", "is_trashed:i:1")
+    trashed = "is_trashed=1" in adb("shell", "content", "query", "--uri", uri, "--projection", "is_trashed")
+    mark()
+    nudge(run)
+    press_save(run)
+    told = question(f'Can\'t save to "{name}"', "Cancel")
+    wrote = wait_log("save back ok", timeout=2)
+    adb("shell", "content", "delete", "--uri", uri, check=False)
+    run.ok("trashed", trashed and told and not wrote, f"in the trash {trashed}, said so {told}, wrote {wrote}")
+
+
 def check_readonly(run):
     """A file opened without write access is never the drawing's file: Ctrl+S asks where to save."""
     run.blank_canvas()

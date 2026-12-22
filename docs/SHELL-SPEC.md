@@ -381,7 +381,8 @@ harmful; files opened there are never linked and Ctrl+S always asks.
    `damaged: "true"` and the log says the file may be damaged.
 7. **The reply.** `writeback.done` with the token and `ok: "true"`, or `ok: "false"` with
    `damaged` and `why`. `why` is `changed` as in item 5, `lost` when the file is gone or closed to
-   Excalibook (the provider doesn't find it, or refuses access), and empty for anything else, whose
+   Excalibook (the provider doesn't find it or refuses access, or it is in the system's trash,
+   where the media store would still take the write and later delete it), and empty for anything else, whose
    reason goes only to the log; the page words the messages. On failure the token is forgotten
    (item 2), except after `changed`, where it writes the save a yes leads to.
 8. **Log lines.** Every save back logs its outcome: on success a line containing `save back ok`
@@ -429,7 +430,7 @@ harmful; files opened there are never linked and Ctrl+S always asks.
 13. **After a restart.** The page reads the drawing's record and, if it has a link, sends
     `file.resume` with an id and the file's address. The shell answers `file.resumed`: a token if
     it kept write access to that address (a persisted grant, which the system dialogs offer) and
-    the provider still finds the file, else an empty token, and the file is lost (item 15). Files' Open with
+    the provider still finds the file, outside the trash, else an empty token, and the file is lost (item 15). Files' Open with
     offers no persisted grant, so a drawing opened that way asks where to save after a restart,
     with its name filled in. Android keeps persisted grants across an update of the app and drops
     them with its data, as it does the page's storage with the link in it.
@@ -449,7 +450,8 @@ harmful; files opened there are never linked and Ctrl+S always asks.
     saves; then Ctrl+S asks the shell for the file once more (it may be back), and if it still
     can't be reached says `Can't save to "plan.excalidraw"` and why, with Save as
     (the Save dialog, the name filled in) and Cancel. The drawing stays on the canvas, and the link
-    stays in its record, never written to, so a file put back where it was is saved to again.
+    stays in its record, never written to, so a file that is back is saved to again when Android still allows it (Files'
+    own delete and trash take the access away for good).
     Whenever the file is found not to hold the drawing any more (changed, gone, or a save that
     failed), the drawing counts as unsaved, so replacing the canvas asks first: it may be the only
     copy. A file only closed to Excalibook after a restart, as one opened from Files is, still holds it. There is one window (`singleTask`), so two Excalibook windows
@@ -625,7 +627,7 @@ The shell is accepted when all of this holds, on the release build unless a line
    closes the notice, section 7.4), saveas (the Save dialog, its toast with the
    folder, and the next Ctrl+S without a dialog), resume (that file is the drawing's again after a
    restart), changed (the same file, changed by something else while Excalibook was closed: Cancel
-   leaves its bytes alone, Replace writes), gone (deleted: said so, then the Save dialog) and savegate (a Save dialog answer without write access links nothing); narrow, toprow (the top row's one height and center line at
+   leaves its bytes alone, Replace writes), gone (deleted: said so, then the Save dialog), trashed (a file in the system's trash is never written) and savegate (a Save dialog answer without write access links nothing); narrow, toprow (the top row's one height and center line at
    every width), rtl (the app's own sentences right to left), keys, links,
    library, image, partway (section 6.6) and inplace (section 1.8), and offline last, which reads
    every log line of the run. The harness opens the page over DevTools (`tools/devtools.py`),
