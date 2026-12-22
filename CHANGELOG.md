@@ -4,6 +4,33 @@ All notable changes to Excalibook are written here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.3.0] - Unreleased
+
+Ctrl+S now knows what it is about to replace. Excalibook already came back after a restart with
+the drawing, its name and its file; this release makes that safe when the file didn't stay put:
+
+- If something else changed the file since Excalibook last opened or saved it (another app, a sync,
+  another device), Ctrl+S asks before replacing it. Cancel leaves the file exactly as it is, and
+  Save as keeps both. Before, Ctrl+S wrote over it without a word.
+- If the file was moved, deleted or put in the trash, or Android took back access to it, Ctrl+S
+  says so and offers Save as, with the drawing still on the canvas. Before, a restart made
+  Excalibook forget the file without a word. It now remembers it, and tries it again at the next
+  Ctrl+S.
+- When the file no longer holds your drawing (it changed, it's gone, or a save failed), opening
+  another drawing asks first, since the canvas may be the only copy.
+- A drawing opened from Files is the usual case of the second kind: Android gives Excalibook that
+  file for one session. After a restart, Ctrl+S says so, then asks where to save.
+- The first Ctrl+S after this update asks once about a drawing you had already saved, because
+  earlier versions didn't note what was in the file.
+- The menu button, the toolbar, the gear and Library are one height, 48px, on one line, in every
+  window size. The Library panel's own buttons sit on that line too.
+- In a window between 730 and 812px wide, Library ran past the window's edge. It now stays inside:
+  below 798px it shows its icon without the word.
+- With a right-to-left system language, the sentences in Settings and the startup notice end with
+  their period. Before, it stood at the wrong end.
+- The open-source notices now list the parts of the Emscripten compiler that are built into the
+  two font modules: Emscripten's own runtime, musl, libc++, libc++abi and LLVM's compiler-rt.
+
 ## [0.2.2] - 2026-12-14
 
 The editor is easier to follow with a keyboard, Help keeps the two links that matter here, and

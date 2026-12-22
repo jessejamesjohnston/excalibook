@@ -450,8 +450,9 @@ harmful; files opened there are never linked and Ctrl+S always asks.
     saves; then Ctrl+S asks the shell for the file once more (it may be back), and if it still
     can't be reached says `Can't save to "plan.excalidraw"` and why, with Save as
     (the Save dialog, the name filled in) and Cancel. The drawing stays on the canvas, and the link
-    stays in its record, never written to, so a file that is back is saved to again when Android still allows it (Files'
-    own delete and trash take the access away for good).
+    stays in its record, never written to, so a file
+    that is back is saved to again when Android still allows it (it takes the access away with a
+    file moved to the trash).
     Whenever the file is found not to hold the drawing any more (changed, gone, or a save that
     failed), the drawing counts as unsaved, so replacing the canvas asks first: it may be the only
     copy. A file only closed to Excalibook after a restart, as one opened from Files is, still holds it. There is one window (`singleTask`), so two Excalibook windows

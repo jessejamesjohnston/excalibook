@@ -5,8 +5,8 @@
      anything newer is set in code. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.merrimentlabs.excalibook"
-    android:versionCode="5"
-    android:versionName="0.2.2">
+    android:versionCode="6"
+    android:versionName="0.3.0">
 
   <uses-sdk android:minSdkVersion="37" android:targetSdkVersion="37" />
   <!-- Only for the update check (Settings, About): INTERNET for its one request to GitHub, which

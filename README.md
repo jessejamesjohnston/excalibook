@@ -39,7 +39,8 @@ resizable window, with your keyboard, trackpad, touch screen or pen.
 - **Real files.** Open and save `.excalidraw` drawings and export PNG and SVG. Ctrl+S saves back to
   the file you opened or saved, and says so if it can't. After Excalibook restarts, the drawing and
   its name are still there, and Ctrl+S still saves to a file you opened or saved with the Open and
-  Save dialogs; a file opened from Files asks where to save, with its name filled in. Save as
+  Save dialogs. Android gives a file opened from Files for one session only, so after a restart
+  Ctrl+S says so and offers Save as, with the name filled in. Save as
   starts in Download. After a save, a toast names the file and its folder. A drawing that didn't
   come from a file Excalibook may write to (a new drawing, a dropped file, a file opened read-only)
   always asks where to save, and so does a drawing opened from an image export, so Ctrl+S never
@@ -92,7 +93,9 @@ insert it as hand-drawn shapes you can keep editing.
   **Always**: from then on drawings open straight in Excalibook. It registers for Excalidraw's own
   file names only, never for every unknown file.
 - **Careful with your work.** Opening a file asks first only when the canvas has changes that
-  aren't saved. Saving back to a file puts the old version back if the write fails.
+  aren't saved. Saving back to a file puts the old version back if the write fails. If something
+  else changed the file since Excalibook last opened or saved it, Ctrl+S asks before replacing it,
+  and if the file was moved or deleted, it says so and keeps the drawing.
 - **Dark mode follows the system,** unless you've picked the other theme yourself, also after a
   restart.
 
@@ -145,7 +148,7 @@ details are on the [privacy page](https://merrimentlabs.com/privacy/excalibook).
 
 ## Install
 
-1. On your Googlebook, download `excalibook-0.2.2.apk` and `SHA256SUMS` from the
+1. On your Googlebook, download `excalibook-0.3.0.apk` and `SHA256SUMS` from the
    **[latest release](../../releases/latest)**.
 2. Open the APK from the Download folder in Files, and allow Files to install apps if Android asks.
 3. Open Excalibook from the launcher.
@@ -155,8 +158,8 @@ why Android asks first; from 0.2.0 on, every release is signed with the same key
 installs over the old.
 
 **If you have 0.1.0**, reinstall once: 0.1.0 was signed with a different key, so Android won't
-install 0.2.2 over it. First save your drawing to a file (Ctrl+S) and your library from the
-Library's menu, then uninstall 0.1.0, install 0.2.2, and open them again. Uninstalling removes the
+install 0.3.0 over it. First save your drawing to a file (Ctrl+S) and your library from the
+Library's menu, then uninstall 0.1.0, install 0.3.0, and open them again. Uninstalling removes the
 drawing the app kept for you.
 
 **Updates.** In Settings, About, selecting Check for updates asks GitHub whether a newer version
@@ -179,13 +182,13 @@ and the signing certificate's SHA-256 must be the release key's,
 
 `6A:57:56:7E:95:0C:68:26:0E:FE:FF:3C:33:1B:EC:D2:0F:66:38:5E:57:3C:C1:13:59:D0:DD:E8:41:4D:40:AA`
 
-which `apksigner verify --print-certs excalibook-0.2.2.apk` (Debian's `apksigner` package) prints
+which `apksigner verify --print-certs excalibook-0.3.0.apk` (Debian's `apksigner` package) prints
 as
 
 `6a57567e950c68260efeff3c331becd20f66385e573cc11359d0dde8414d40aa`
 
 From a clone of this repository,
-`scripts/release.sh --verify excalibook-0.2.2.apk` checks the signature, the certificate and the
+`scripts/release.sh --verify excalibook-0.3.0.apk` checks the signature, the certificate and the
 contents for you.
 
 **Live window resizing** (optional, needs adb once). Googlebook OS resizes most apps' windows under
@@ -210,7 +213,7 @@ system's Save dialog, Back, and the window's colors. There is no native code and
 
 Every build runs the tests first and stops on a warning:
 
-- **The page's unit tests** (Vitest, 546 tests): the unsaved-changes fingerprint, the drawing,
+- **The page's unit tests** (Vitest, 579 tests): the unsaved-changes fingerprint, the drawing,
   images, library and view kept in IndexedDB, what startup does with a drawing it can't read,
   autosave, Save as, the channel to the Android side, Settings and its update row, the dialogs' keyboard handling and
   contrast, and the string-style test over the app's own text. Which file Ctrl+S writes to is
@@ -218,26 +221,27 @@ Every build runs the tests first and stops on a warning:
   what finishes meanwhile (two same-named files in different folders, canceled dialogs, writes
   and answers arriving in any order, storage saves at any moment, undo, restarts through the
   real storage, a drawing that can't be read, drops and pastes whose name and content disagree,
-  Excalidraw replacing the drawing by itself): 1,500 in every build, and 10,000 more on a fresh
-  seed before this release. They cover 98.9% of the lines they measure.
+  Excalidraw replacing the drawing by itself, something else writing, moving or deleting the
+  file): 1,500 in every build, and 10,500 more on fresh seeds before this release. They cover 99.0% of the lines they measure.
   Exempt, and run in the end-to-end checks instead: the React components and hooks that wire
   that logic to Excalidraw (the `.tsx` files and `use*.ts`), and the two files that work only on
   Excalidraw's live page (`windowHooks.ts`, `images.ts`).
-- **JVM tests** for the Java that decides on plain strings, without Android classes (76 tests,
-  158,758 cases, run under a Turkish locale): a generated table of 15,840 navigations and 497 file
+- **JVM tests** for the Java that decides on plain strings, without Android classes (86 tests,
+  190,886 cases, run under a Turkish locale): a generated table of 15,840 navigations and 497 file
   paths that try to climb out, the shell's own check of a link's raw text over 2,160 ordinary links
   that must open and 300-odd hostile ones that must not, generated file names and links that must never reach the log, a
   scan that fails any log call that could carry a file's name, and the rules for which files may
-  become the drawing's file, checked against a reference over random sequences. The update check
+  become the drawing's file, checked against a reference over random sequences, and the whole write of
+  a save, on files in memory that change, vanish and fail partway. The update check
   runs against a local server standing in for GitHub (each answer, each failure, the size and time
   limits, an unfollowed redirect, and the exact request), and a scan fails the build if any code
   but the update check opens a connection or the drawing page's own code gains a way out.
-- **End-to-end checks** (`./dev smoke`: 25 checks, 27 results) on a device or emulator: a
+- **End-to-end checks** (`./dev smoke`: 30 checks, 32 results) on a device or emulator: a
   drawing and its view survive a cold start, export embeds the fonts, Open with and saving back
-  work, a failed save is shown, the system's Save dialog links the file and a restart keeps it,
-  a file without write access or a stale launch never becomes the drawing's file, an emptied
+  work, the system's Save dialog links the file and a restart keeps it, a file changed or deleted
+  meanwhile is asked about and never overwritten silently, a file without write access or a stale launch never becomes the drawing's file, an emptied
   canvas is no file's drawing, the record kept on the device is one moment, a file picked after
-  Excalibook restarted or reloaded is told, Back with the startup notice closes the notice, a narrow window keeps its controls inside it, the menu works by
+  Excalibook restarted or reloaded is told, Back with the startup notice closes the notice, a narrow window keeps its controls inside it, the top row keeps one height at every width, the menu works by
   keyboard, a link on a shape and Help's link open in a new tab of the default browser, a file that fails partway never lands, the page survives night mode, display and
   font size, resizing and rotation without reloading, and the page reaches for no network. They run on an Android 17 emulator; the hand
   checks in [docs/TESTING.md](docs/TESTING.md) are walked on a Googlebook before a release is
@@ -311,6 +315,11 @@ Releases are built by `scripts/release.sh` from a clean checkout of an SSH-signe
 the release key, and checked before anything is written: the certificate, the commit the APK
 records, and that no test hooks are inside. [docs/RELEASING.md](docs/RELEASING.md) covers the
 release key, the steps of a release, and building and signing your own with your own key.
+
+## Roadmap
+
+Likely next: a list of recent drawings, so going back to one doesn't start with finding its file.
+No date, and no promise.
 
 ## Contributing
 
