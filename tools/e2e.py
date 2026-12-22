@@ -17,7 +17,7 @@ import time
 from devtools import PACKAGE, DevToolsError, adb
 from device import PREFIX, delete_test_files, hook, incoming, log_lines, mark, wait_log
 from session import API, Run, drawing, png
-from file_checks import (check_emptied, check_history, check_incoming, check_crashedpick, check_killedpick, check_noticeback,
+from file_checks import (check_changed, check_crashedpick, check_emptied, check_gone, check_history, check_incoming, check_killedpick, check_noticeback,
                          check_onemoment, check_readonly, check_restart, check_resume, check_saveas, check_saveback,
                          check_savefail, check_savegate)
 
@@ -36,7 +36,9 @@ def check_persist(run):
       {API}.updateScene({{ elements: els, appState: {{ theme: "dark", zoom: {{ value: 1.5 }}, scrollX: 123, scrollY: -45 }} }}); }})()""")
     time.sleep(1)
     run.restart()
-    els = run.page.eval(f"{API}.getSceneElements().map(e => e.id).sort()")
+    # The editor is up before the stored drawing is on it.
+    els = run.page.wait(f"(() => {{ const ids = {API}.getSceneElements().map(e => e.id).sort(); return ids.length && ids; }})()",
+                        what="the drawing")
     view = run.page.eval(f"(() => {{ const s = {API}.getAppState(); return [s.theme, s.zoom.value, Math.round(s.scrollX), Math.round(s.scrollY)]; }})()")
     run.ok("persist drawing", els == sorted(ids + ["xb-persist-t"]), f"elements {els}")
     run.ok("persist view", view == ["dark", 1.5, 123, -45], f"view {view}")
@@ -65,6 +67,83 @@ def check_narrow(run):
     wide = run.page.eval(layout)
     run.ok("narrow", narrow == [True, False, False] and wide[0] is False and wide[1],
            f"narrow (compact, zoom buttons, off the edge) {narrow}, wide {wide}")
+
+
+# The top row's parts on the page, by name: each one's left, right, top and height, for those shown.
+ROW = """(() => { const parts = { menu: '.App-menu_top .main-menu-trigger', toolbar: '.App-toolbar-container > .App-toolbar',
+  gear: '.xb-gear', library: '.App-menu_top .default-sidebar-trigger', panel: '.sidebar__header__buttons' };
+  return Object.fromEntries(Object.entries(parts).flatMap(([name, selector]) => {
+    const e = document.querySelector(selector); if (!e) return [];
+    const b = e.getBoundingClientRect(); return [[name, [b.left, b.right, b.top, b.height]]]; })); })()"""
+# Window sizes: a phone, a tablet each way, Excalibook's smallest and its default window, half of a
+# wide display, the desktop row's narrowest widths, and a 13-inch display.
+ROW_SIZES = [(360, 740), (412, 915), (560, 420), (729, 600), (730, 600), (763, 600), (764, 600), (797, 700), (798, 700),
+             (800, 1280), (837, 700), (838, 700), (1040, 700), (1280, 800), (1557, 973)]
+
+
+def row_problems(parts, width):
+    """What is wrong with a measured row: a height that isn't 48px, a center line of its own, a part
+    past the window's edge, or two that overlap. (The panel, open, covers the row's end.)"""
+    wrong = []
+    centers = {name: top + height / 2 for name, (_, _, top, height) in parts.items()}
+    if max(centers.values()) - min(centers.values()) > 0.6:
+        wrong.append(f"center lines {centers}")
+    row = {name: box for name, box in parts.items() if name != "panel"}
+    wrong += [f"{name} is {box[3]}px tall" for name, box in row.items() if abs(box[3] - 48) > 0.6]
+    wrong += [f"{name} crosses the edge ({box[0]} to {box[1]})" for name, box in row.items()
+              if box[0] < -0.6 or box[1] > width + 0.6]
+    spans = sorted((box[0], box[1], name) for name, box in row.items())
+    wrong += [f"{b[2]} overlaps {a[2]}" for a, b in zip(spans, spans[1:]) if b[0] < a[1] - 0.6]
+    return wrong
+
+
+def check_toprow(run):
+    """The menu button, the toolbar, the gear and Library share one height and one center line, inside
+    the window, at every size; light and dark; with the editor laid out right to left; and with the
+    Library panel open, whose buttons sit on the same line."""
+    wrong, measured = [], 0
+    set_dir = "document.querySelector('.excalidraw').setAttribute('dir', '%s')"
+    try:
+        for width, height in ROW_SIZES:
+            run.page.call("Emulation.setDeviceMetricsOverride", width=width, height=height, deviceScaleFactor=0, mobile=False)
+            time.sleep(0.8)
+            for theme, direction, panel in (("light", "ltr", False), ("dark", "ltr", False), ("light", "rtl", False),
+                                            ("light", "ltr", True), ("dark", "rtl", True)):
+                sidebar = "{ name: 'default', tab: 'library' }" if panel else "null"
+                run.page.eval(f"{API}.updateScene({{ appState: {{ theme: '{theme}', openSidebar: {sidebar} }} }})")
+                run.page.eval(set_dir % direction)
+                time.sleep(0.4)
+                parts = run.page.eval(ROW)
+                want = {"toolbar", "gear"} | ({"menu", "library"} if width >= 730 else set()) | ({"panel"} if panel else set())
+                measured += 1
+                problems = row_problems(parts, width) if set(parts) == want else [f"shows {sorted(parts)}, not {sorted(want)}"]
+                wrong += [f"{width}x{height} {theme} {direction}{' panel' if panel else ''}: {p}" for p in problems]
+    finally:
+        run.page.eval(set_dir % "ltr")
+        run.page.eval(f"{API}.updateScene({{ appState: {{ theme: 'light', openSidebar: null }} }})")
+        run.page.call("Emulation.clearDeviceMetricsOverride")
+        time.sleep(1.5)
+    run.ok("toprow", not wrong, "; ".join(wrong[:4]) if wrong else f"{measured} layouts, one height and one center line")
+
+
+def check_rtl(run):
+    """With the app's own UI right to left, an English sentence in Settings still ends with its period,
+    and stands against the right edge of its column."""
+    run.page.key(",", "Comma", 188, modifiers=2)
+    run.page.wait("!!document.querySelector('.xb-page .xb-note')", what="Settings")
+    before = run.page.eval("document.documentElement.dataset.xbDir ?? ''")
+    try:
+        run.page.eval("document.documentElement.dataset.xbDir = 'rtl'")
+        measured = run.page.eval("""[...document.querySelectorAll('.xb-page :is(.xb-supporting, .xb-note, .xb-copyright)')]
+          .filter(e => e.textContent.endsWith('.')).map(e => { const t = e.firstChild, n = t.length, at = (from) => {
+            const r = document.createRange(); r.setStart(t, from); r.setEnd(t, from + 1); return r.getBoundingClientRect(); };
+            const box = e.getBoundingClientRect(), pad = parseFloat(getComputedStyle(e).paddingRight);
+            return [at(n - 1).left > at(n - 2).left, Math.abs(box.right - pad - at(n - 1).right) < 1.5]; })""")
+    finally:
+        run.page.eval(f"document.documentElement.dataset.xbDir = {json.dumps(before)}")
+        run.page.key("Escape", "Escape", 27)
+    good = sum(1 for m in measured if m == [True, True])
+    run.ok("rtl", len(measured) >= 4 and good == len(measured), f"{good} of {len(measured)} sentences end with their period, at the right edge")
 
 
 def check_keys(run):
@@ -215,8 +294,8 @@ def check_offline(run):
 CHECKS = {"boot": check_boot, "persist": check_persist, "export": check_export, "incoming": check_incoming,
           "saveback": check_saveback, "savefail": check_savefail, "readonly": check_readonly, "restart": check_restart,
           "history": check_history, "emptied": check_emptied, "onemoment": check_onemoment, "killedpick": check_killedpick, "crashedpick": check_crashedpick, "noticeback": check_noticeback,
-          "saveas": check_saveas, "resume": check_resume, "savegate": check_savegate,
-          "narrow": check_narrow, "keys": check_keys, "links": check_links,
+          "saveas": check_saveas, "resume": check_resume, "changed": check_changed, "gone": check_gone, "savegate": check_savegate,
+          "narrow": check_narrow, "toprow": check_toprow, "rtl": check_rtl, "keys": check_keys, "links": check_links,
           "library": check_library, "image": check_image, "partway": check_partway, "inplace": check_inplace, "offline": check_offline}
 
 

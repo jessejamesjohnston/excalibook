@@ -119,21 +119,28 @@ function declarations(selector: string): string {
   throw new Error(`no rule for ${selector}`);
 }
 
-test("Library, the gear beside it and the Help dialog's buttons are at least 48px tall as drawn", () => {
-  expect(declarations(".excalidraw .sidebar-trigger.default-sidebar-trigger")).toMatch(/min-height: 48px;/);
+test("Help's link buttons are at least 48px tall as drawn", () => {
   expect(declarations(".excalidraw .HelpDialog__btn")).toMatch(/min-height: 48px;/);
-  const gear = declarations(".xb-gear");
-  expect(gear).toMatch(/\bwidth: 48px;/);
-  expect(gear).toMatch(/\bheight: 48px;/);
 });
 
-test("below 824px wide the gear takes Excalidraw's button width, so Library stays inside the window", () => {
-  // Excalidraw's desktop row stops shrinking at 812px of window; a 48px wide gear pushes Library 12px
-  // further, so up to 823px it would cross the edge (half a 1600px display is 800px). The height
-  // stays Library's 48px.
-  const media = /@media \(max-width: 823px\) \{\s*\.xb-gear \{([^}]*)\}\s*\}/.exec(rules);
-  expect(media?.[1]).toMatch(/\bwidth: var\(--lg-button-size, 2\.25rem\);/);
-  expect(media?.[1]).not.toMatch(/height/);
+// jsdom has no layout, so these hold the stylesheet to the row's numbers; tools/e2e.py's toprow
+// check measures the row in the app at each width.
+test("the menu button, the toolbar, the gear and Library take the top row's one height, 48px", () => {
+  const row = [...rules.matchAll(/--xb-row: ([^;]+);/g)].map((m) => m[1]);
+  expect(row).toEqual(["48px"]); // set once, never changed at a width
+  for (const selector of [".excalidraw .App-menu_top .main-menu-trigger", ".excalidraw .sidebar-trigger.default-sidebar-trigger", ".xb-gear"]) {
+    expect(declarations(selector), selector).toMatch(/\bheight: var\(--xb-row\);/);
+    expect(declarations(selector), selector).toMatch(/\bwidth: var\(--xb-row-button\);/);
+  }
+  expect(declarations(".excalidraw .App-toolbar-container > .App-toolbar")).toMatch(/min-height: var\(--xb-row\);/);
+  expect(declarations(".excalidraw .sidebar__header")).toMatch(/min-height: calc\(var\(--xb-row\) \+ 1rem\);/);
+});
+
+test("right to left, the app's own words keep their own direction, so a sentence's period ends it", () => {
+  const rtl = [...rules.matchAll(/([^{}]+)\{([^}]*)\}/g)].filter((m) => m[1].includes('[data-xb-dir="rtl"]') && m[2].includes("plaintext"));
+  expect(rtl).toHaveLength(1);
+  for (const part of ["h1", "h2", "p", ".xb-title", ".xb-supporting", ".xb-bar__text"]) expect(rtl[0][1]).toContain(part);
+  expect(rtl[0][2]).toMatch(/text-align: -webkit-match-parent;/);
 });
 
 test("the ratio itself is WCAG's: black on white is 21:1, a color on itself 1:1", () => {

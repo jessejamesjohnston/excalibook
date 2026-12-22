@@ -22,13 +22,15 @@ Save as, Ctrl+S, writes and opened files and write-access answers arriving
 later in any order, storage saves at any moment, restarts through the real
 storage, a drawing that can't be read, Save a copy, Delete it, drops and
 pastes whose name and content disagree, Excalidraw replacing the drawing
-by itself, write access lost, a file moved. They run through the page's real
+by itself, write access lost, a file moved and back, something else writing
+a file. They run through the page's real
 modules (file commands, link rules, channel, command queue, record keeper,
 storage on an in-memory IndexedDB, kept copies) against a stand-in shell and
 a stand-in canvas that reports changes after the fact as Excalidraw does,
 and a small reference model (`web/test/fileModel.ts`) checks after every
 step that Ctrl+S wrote without asking only to the file of the most recent
-completed Open or Save of the drawing on the canvas, and that replacing
+completed Open or Save of the drawing on the canvas, that no save replaced
+content the page hadn't opened, saved or asked about, and that replacing
 unsaved work asked. `web/test/wiring.test.tsx` runs the page's real hooks against a
 stand-in editor: the keys and drops that reach those modules, the undo
 history cleared on every replacement, and Back with a dialog open. `npm test`
@@ -64,7 +66,7 @@ asset paths that climb out with `..`, and content types; the log's
 redaction rules (`LogText`: generated names and URIs with a private marker
 in every place, which must never come through) and a scan that fails any
 log call adding anything but a fixed string and redacted values; the
-save-back and read rules (`Upload`, `BoundedRead`, `TokenTable`); the bar
+save-back and read rules (`Upload`, `BoundedRead`, `TokenTable`, and `SaveWrite`, the whole write on files in memory); the bar
 icon rule (`CanvasColor`); and that the shell's message names and limits
 match `test/protocol.json`, which the page's tests check too. They run under
 a Turkish locale, where a capital I lowercases to a dotless i, so a case
@@ -80,9 +82,9 @@ warning.
 ## Automated: `./dev smoke`
 
 Needs the debug build installed (`./build.sh debug && ./dev install`).
-Twenty-four checks, in the app's own WebView over DevTools and, for the
-system's file dialogs, through uiautomator. `persist` reports two results,
-so a full run prints twenty-five. They leave the canvas as they found it and
+Twenty-nine checks, in the app's own WebView over DevTools and, for the
+system's file dialogs and the app's own questions, through uiautomator. `persist` and `links`
+report two results each, so a full run prints thirty-one. They leave the canvas as they found it and
 delete their `xb-smoke*` files from Download. The harness is `tools/e2e.py`
 (the runner and the editor's checks), `tools/file_checks.py` (the drawing's
 file), `tools/session.py` (the page connection and test drawings),
@@ -107,9 +109,9 @@ state, so check the weekly switch's state with TalkBack on.
 | export | PNG and SVG export work, and the SVG embeds the font (fonts load from the app) |
 | incoming | Open with a `.excalidraw` file replaces the canvas and takes the file's name |
 | saveback | Ctrl+S, sent to the page over DevTools, writes the opened drawing back to its file; the check reads the file back |
-| savefail | a save back to a file Android can no longer write to is shown to the user, not only logged |
+| savefail | the drawing's file deleted while the drawing is open: Ctrl+S says the file can't be reached, and Cancel leaves the drawing and writes nothing |
 | readonly | a file opened without write access is not the drawing's file: Ctrl+S opens the Save dialog and writes nothing |
-| restart | after a restart, a file whose write access Android didn't keep is not the drawing's file (the drawing itself is back) |
+| restart | after a restart, a file whose write access Android didn't keep is never written: the drawing is back, and Ctrl+S says the file can't be reached |
 | history | a file the app was started with opens on a fresh start, and not again when the same start comes back from Recents |
 | emptied | select all and Delete, with real keys, leave no shape, and the drawing is no longer the opened file's |
 | onemoment | a save forced in the instant after an Open replaces the drawing, before Excalidraw reports it, stores the new drawing with the new file (read back from IndexedDB) |
@@ -118,9 +120,14 @@ state, so check the weekly switch's state with TalkBack on.
 | noticeback | with the startup notice open (a stored drawing that can't be read), Back closes the notice and the window stays |
 | saveas | Ctrl+S with no file opens the Save dialog in Download; after Save the toast names the file and its folder, and the next Ctrl+S writes without a dialog |
 | resume | after a restart, the file saved through the dialog is the drawing's file again, and Ctrl+S writes to it without a dialog |
+| changed | that file changed by something else while Excalibook was closed: Ctrl+S asks, Cancel leaves its bytes as they were, Replace writes the drawing, and the save after that asks nothing |
+| gone | that file deleted while Excalibook was closed: the drawing is back, Ctrl+S says the file can't be reached, and Save as makes a new one |
 | savegate | a Save dialog answer Excalibook may not write to (the debug hook `deny-write`) writes nothing and links nothing |
 | narrow | the page resized to 560x372 while open switches to Excalidraw's compact layout with the controls it shows inside the window (the compact layout has no zoom buttons), and back to the full toolbar when wide again |
+| toprow | the menu button, the toolbar, the gear and Library measured at fifteen window sizes, light and dark, right to left, and with the Library panel open: one height, one center line, nothing past the window's edge |
+| rtl | with the app's own UI right to left, the English sentences in Settings end with their period, at the right edge |
 | keys | the main menu's button has a name, Enter opens the menu and Down moves into it; Help's issue link is this app's |
+| links | a link on a shape and Help's link each open one new tab in the default browser, and the editor stays |
 | library | Open with a `.excalidrawlib` file adds its items to the library |
 | image | a shared PNG lands on the canvas as an image |
 | partway | a file whose reading fails partway (the debug hook `break-next-read`) is logged and never lands on the canvas |
@@ -161,6 +168,9 @@ These need a person: system pickers, the keyboard and trackpad, and Files.
    it just reloads, no question. Change something, open it again: it asks
    "Reopen…? The changes you made since you last saved it will be lost."
    Cancel keeps your changes. Save, open it again: no question.
+   Then change the file from outside (save over it from another app, or `echo >> file` in the Linux
+   terminal), change the drawing and press Ctrl+S: "Replace…?" asks first. Cancel leaves the file
+   alone. Delete the file in Files and press Ctrl+S: "Can't save to…" offers Save as.
 7. **Export.** Ctrl+Shift+E: PNG, SVG and Copy to clipboard. Paste the PNG
    into another app (Docs, Keep) to check the clipboard. Export a PNG with
    **Embed scene** on (saved as `name.excalidraw.png`), then open it from

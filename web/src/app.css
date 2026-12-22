@@ -370,6 +370,17 @@ body {
   transform: scaleX(-1);
 }
 
+/* The words stay English there, as Android shows an untranslated app: each paragraph runs in its own
+   direction, so its period ends the sentence (under rtl alone it jumps to the left end), and stands
+   on the layout's starting side (Chromium knows match-parent only with its prefix). A license's text is laid out as it was written. */
+:root[data-xb-dir="rtl"] :is(.xb-page, .xb-notice) :is(h1, h2, p, .xb-title, .xb-supporting, .xb-bar__text) {
+  unicode-bidi: plaintext;
+  text-align: -webkit-match-parent;
+}
+:root[data-xb-dir="rtl"] .xb-page .xb-text {
+  direction: ltr;
+}
+
 /* The message bar: inverse colors, pinned to the window's bottom edge in the page's column. */
 .xb-barslot {
   position: fixed;
@@ -523,45 +534,86 @@ body {
   border-radius: 16px;
 }
 
-/* Buttons are at least 48px tall as drawn: Excalidraw's Library button (36px upstream) and the
-   Help dialog's link buttons (38px) grow to it. */
-.excalidraw .sidebar-trigger.default-sidebar-trigger {
-  min-height: 48px;
-}
+/* Help's link buttons are at least 48px tall as drawn (38px upstream). */
 .excalidraw .HelpDialog__btn {
   box-sizing: border-box;
   min-height: 48px;
 }
 
-/* The gear in Excalidraw's top-right corner, sized and colored like Excalidraw's Library button
-   beside it: the same height (above), square. */
+/* The editor's top row: the menu button, the toolbar, the gear and Library share one height, 48px,
+   so they share one center line. (Excalidraw draws its own at 36, 44 and 36px, all from the top.)
+   Buttons in it are square, Library with its label aside. */
+.excalidraw {
+  --xb-row: 48px;
+  --xb-row-button: 48px;
+}
+.excalidraw .App-menu_top .main-menu-trigger {
+  width: var(--xb-row-button);
+  height: var(--xb-row);
+}
+.excalidraw .App-toolbar-container > .App-toolbar {
+  box-sizing: border-box;
+  display: grid;
+  align-content: center;
+  min-height: var(--xb-row);
+}
+.excalidraw .sidebar-trigger.default-sidebar-trigger {
+  min-width: var(--xb-row-button);
+  height: var(--xb-row);
+}
+/* The shapes button of the phone toolbar is shorter than the tools beside it. */
+.excalidraw .App-toolbar--mobile .App-toolbar__extra-tools-trigger {
+  align-self: center;
+}
+/* The Library panel, open, covers the end of the row: its header sits on the same line. */
+.excalidraw .sidebar__header {
+  box-sizing: border-box;
+  min-height: calc(var(--xb-row) + 1rem);
+}
+/* The gear in Excalidraw's top-right corner, colored like Excalidraw's Library button beside it:
+   the same surface, edge and color. */
 .xb-gear {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 48px;
-  height: 48px;
+  width: var(--xb-row-button);
+  height: var(--xb-row);
   padding: 0;
   border: 0;
   border-radius: var(--border-radius-lg, 0.5rem);
-  /* Excalidraw's Library button beside it: the same surface, edge and color. */
   background: var(--color-surface-low, #ececf4);
   box-shadow: 0 0 0 1px var(--color-surface-lowest, #fff);
   color: var(--color-on-surface, #1b1b1f);
   cursor: pointer;
 }
-/* In Excalidraw's phone layout Library moves to the side island below, and the gear's row is
-   sized to Excalidraw's button: the gear keeps that size, or it would cross the window's edge. */
-.excalidraw--mobile .xb-gear {
-  width: var(--lg-button-size, 2.25rem);
-  height: var(--lg-button-size, 2.25rem);
+/* Excalidraw's desktop row starts at 730px of window, where it doesn't fit: it needs 837px with
+   these buttons. What gives, in turn: the gaps beside the toolbar, Library's word (its icon and
+   name stay), then the buttons' width, so nothing crosses the window's edge at any size. */
+@media (max-width: 837px) {
+  .excalidraw .App-menu_top {
+    grid-gap: 12px;
+  }
 }
-/* Excalidraw's desktop row stops shrinking at 812px of window, and a 48px wide gear pushes Library
-   12px further: up to 823px wide (half a 1600px display is 800px) the gear takes Excalidraw's button
-   width, so Library stays inside the window. It keeps Library's 48px height. */
-@media (max-width: 823px) {
-  .xb-gear {
-    width: var(--lg-button-size, 2.25rem);
+@media (max-width: 797px) {
+  .excalidraw .default-sidebar-trigger .sidebar-trigger__label {
+    display: none;
+  }
+}
+@media (max-width: 763px) {
+  .excalidraw {
+    --xb-row-button: 36px;
+  }
+}
+/* Excalidraw's phone layout: the toolbar and the gear are the top row, Library is in the island
+   below them. A narrow phone's row has no room for a wide gear. */
+@media (max-width: 499px) {
+  .excalidraw--mobile {
+    --xb-row-button: 32px;
+  }
+}
+@media (max-width: 379px) {
+  .excalidraw--mobile {
+    --xb-row-button: 28px;
   }
 }
 .xb-gear .xb-icon {

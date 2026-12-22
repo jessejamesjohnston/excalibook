@@ -43,8 +43,10 @@ function tab(from: HTMLElement, shift = false) {
 
 test("in the app, Tab from the editor's last control goes to its first, and back with Shift+Tab", async () => {
   await act(async () => root.render(<App />));
-  await act(() => new Promise((r) => setTimeout(r, 50)));
-  const editor = document.querySelector<HTMLElement>(".excalidraw-container");
+  // Excalidraw renders once the stored drawing is read, which takes longer on a busy machine.
+  const container = () => document.querySelector<HTMLElement>(".excalidraw-container");
+  for (let i = 0; i < 100 && !container(); i++) await act(() => new Promise((r) => setTimeout(r, 50)));
+  const editor = container();
   expect(editor, "Excalidraw's container, which the app wraps Tab in").not.toBeNull();
   const controls = [...editor!.querySelectorAll<HTMLElement>("button, input")].filter((e) => !e.hasAttribute("disabled"));
   expect(controls.length).toBeGreaterThan(2);
